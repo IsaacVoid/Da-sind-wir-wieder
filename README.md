@@ -17,6 +17,8 @@ The rules engine is plain Python (3.10 or newer) with no dependencies and no use
 | `RandomEvent` | Changes one player or all of them. One subclass per event |
 | `Player` | Holds credits, position, and the effects of random events |
 
+`view_for` in `game/view.py` turns a game into what one player may see. A user interface must show players only that.
+
 To add a building, subclass `Building` and list it in the `build_cost_change` of each property type that allows it. To add a property type, subclass `Property` and give it squares in `Board.PROPERTY_COUNTS`. To add a random event, subclass `RandomEvent` and list it in `EVENT_TYPES`. To tune the game, edit `game/balance.py`; property prices are in `game/properties.py`.
 
 ## Tests

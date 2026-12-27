@@ -54,6 +54,31 @@ class EventReport(NamedTuple):
     player: Player | None  # Who it affects and may see it. None means everyone.
 
 
+class Action(Enum):
+    RIDE = auto()
+    MOVE = auto()
+    RENT = auto()
+    BUY = auto()
+    BUILD = auto()
+    PERK = auto()
+    SELL = auto()
+    INCOME = auto()
+    TAX = auto()
+    OUT = auto()
+    LEAVE = auto()
+
+
+class LogEntry(NamedTuple):
+    """Something every player can see happen."""
+
+    round: int
+    action: Action
+    player: Player | None = None  # None when it happens to everyone.
+    property: Property | None = None
+    amount: int | None = None
+    detail: str | None = None
+
+
 class Game:
     """Runs turns and rounds. A user interface only needs to talk to this class.
 
@@ -76,9 +101,8 @@ class Game:
         ]
         self.round = 1
         self.dice: tuple[int, int] | None = None
-        self.sabotage_reports: list[SabotageReport] = []
+        self.log: list[LogEntry | SabotageReport | EventReport] = []
         self._sabotage_orders: list[SabotageOrder] = []  # Secret until they strike.
-        self.event_reports: list[EventReport] = []
         self._rolls_to_global_event = rng.randint(*balance.GLOBAL_EVENT_ROLLS)
         self._start_turn(self.players[0])
 
@@ -87,6 +111,30 @@ class Game:
         if self.phase is not Phase.GAME_OVER:
             return None
         return next((p for p in self.players if not p.bankrupt), None)
+
+    @property
+    def sabotage_reports(self) -> list[SabotageReport]:
+        return [entry for entry in self.log if isinstance(entry, SabotageReport)]
+
+    @property
+    def event_reports(self) -> list[EventReport]:
+        return [entry for entry in self.log if isinstance(entry, EventReport)]
+
+    def price_for(self, player: Player, amount: int, purchase: Purchase) -> int:
+        """What the player pays for something, using a voucher if they have one."""
+        if player.vouchers[purchase]:
+            return change_by_percent(amount, -balance.VOUCHER_PERCENT)
+        return amount
+
+    def leave(self, player: Player) -> None:
+        """Give up. The player's properties return to the bank."""
+        if self.phase is Phase.GAME_OVER or player.bankrupt:
+            raise IllegalAction("You are not playing")
+        self._remove(player, Action.LEAVE)
+        if player is self.current_player:
+            self._advance()
+        else:
+            self._check_game_over()
 
     def ride_destinations(self) -> set[Position]:
         """Terminals the current player can ride to before rolling."""
@@ -107,11 +155,13 @@ class Game:
             raise IllegalAction("You cannot ride there")
         player = self.current_player
         terminal = self.board.property_at(destination)
+        fare = 0
         if terminal.owner not in (None, player):
             fare = self.economy.rent_for(terminal)
             self._spend(fare)
             terminal.owner.credits += fare
         player.position = destination
+        self._record(Action.RIDE, player, terminal, fare)
         self.has_ridden = True
 
     def roll(self) -> set[Position]:
@@ -132,9 +182,13 @@ class Game:
         self.phase = Phase.MANAGE
 
         property_ = self.board.property_at(destination)
+        self._record(Action.MOVE, player, property_)
         if property_.owner not in (None, player):
             owner = property_.owner
-            owner.credits += self._charge(player, self.economy.rent_for(property_))
+            rent = self.economy.rent_for(property_)
+            if rent:
+                self._record(Action.RENT, player, property_, rent)
+            owner.credits += self._charge(player, rent)
             if player.bankrupt:
                 self._advance()
 
@@ -146,6 +200,7 @@ class Game:
             raise IllegalAction("That property already has an owner")
         self._spend(property_.price, Purchase.PROPERTY)
         property_.owner = self.current_player
+        self._record(Action.BUY, self.current_player, property_)
 
     def build(self, property_: Property, building: type[Building]) -> None:
         self._require_own(property_)
@@ -154,6 +209,9 @@ class Game:
         cost = self.economy.build_cost_for(self.current_player, property_, building)
         self._spend(cost, Purchase.BUILDING)
         property_.buildings.append(building())
+        self._record(
+            Action.BUILD, self.current_player, property_, detail=building.__name__
+        )
 
     def add_perk(self, property_: Property, perk: Perk) -> None:
         self._require_own(property_)
@@ -161,6 +219,8 @@ class Game:
             raise IllegalAction("That perk cannot be added there")
         self._spend(perk.cost, Purchase.PERK)
         property_.perks[perk] += 1
+        if perk is not Perk.SECURITY:  # Rivals must not know about security.
+            self._record(Action.PERK, self.current_player, property_, detail=perk.name)
 
     def sabotage(self, property_: Property, kind: Sabotage) -> None:
         """Pay agents to attack another player's buildings some turns from now.
@@ -190,6 +250,7 @@ class Game:
         self._require_own(property_)
         self.current_player.credits += property_.resale_value
         property_.return_to_bank()
+        self._record(Action.SELL, self.current_player, property_)
 
     def end_turn(self) -> None:
         self._require_phase(Phase.MANAGE)
@@ -218,6 +279,7 @@ class Game:
         self.phase = Phase.ROLL
 
     def _finish_round(self) -> None:
+        self._record(Action.INCOME)
         active = [p for p in self.players if not p.bankrupt]
         for player in active:
             player.credits += self.economy.income_for(player)
@@ -228,6 +290,7 @@ class Game:
         for property_ in self.board.squares.values():
             property_.finish_round()
         if self.round % self.TAX_INTERVAL == 0:
+            self._record(Action.TAX)
             for player in active:
                 self._charge(player, self.economy.tax_for(player))
                 player.has_higher_tax = False
@@ -244,7 +307,7 @@ class Game:
     def _run_event(self, affected: list[Player], recipient: Player | None) -> None:
         owned = {player: self.board.owned_by(player) for player in affected}
         event = draw_event(self.rng, [p for properties in owned.values() for p in properties])
-        self.event_reports.append(EventReport(self.round, event, recipient))
+        self.log.append(EventReport(self.round, event, recipient))
         for player, properties in owned.items():
             # Bad luck alone never knocks a player out, so they pay what they can.
             payment = event.apply(player, properties, self.rng)
@@ -263,17 +326,17 @@ class Game:
             if property_.owner is not victim or not property_.buildings:
                 continue
             caught = self.rng.randrange(100) < property_.caught_percent
+            self.log.append(
+                SabotageReport(
+                    self.round, victim, property_, order.kind, saboteur if caught else None
+                )
+            )
             if order.kind is Sabotage.DISRUPTION:
                 property_.disrupt()
             else:
                 self._charge(victim, property_.repair_cost)
             if caught:
                 self._charge(saboteur, balance.SABOTAGE_FINE)
-            self.sabotage_reports.append(
-                SabotageReport(
-                    self.round, victim, property_, order.kind, saboteur if caught else None
-                )
-            )
 
     def _check_game_over(self) -> bool:
         if sum(not p.bankrupt for p in self.players) <= 1:
@@ -285,22 +348,35 @@ class Game:
         """Collect a mandatory payment and return what the player could pay."""
         paid = min(amount, player.credits)
         player.credits -= paid
-        if paid < amount:
-            player.bankrupt = True
-            for property_ in self.board.owned_by(player):
-                property_.return_to_bank()
+        if paid < amount and not player.bankrupt:
+            self._remove(player, Action.OUT)
         return paid
+
+    def _remove(self, player: Player, reason: Action) -> None:
+        player.bankrupt = True
+        for property_ in self.board.owned_by(player):
+            property_.return_to_bank()
+        self._record(reason, player)
+
+    def _record(
+        self,
+        action: Action,
+        player: Player | None = None,
+        property_: Property | None = None,
+        amount: int | None = None,
+        detail: str | None = None,
+    ) -> None:
+        self.log.append(LogEntry(self.round, action, player, property_, amount, detail))
 
     def _spend(self, amount: int, purchase: Purchase | None = None) -> None:
         """Take an optional payment, using a voucher if the player has one for it."""
         player = self.current_player
-        has_voucher = purchase is not None and player.vouchers[purchase] > 0
-        if has_voucher:
-            amount = change_by_percent(amount, -balance.VOUCHER_PERCENT)
+        if purchase is not None:
+            amount = self.price_for(player, amount, purchase)
         if amount > player.credits:
             raise IllegalAction("Not enough credits")
         player.credits -= amount
-        if has_voucher:
+        if purchase is not None and player.vouchers[purchase]:
             player.vouchers[purchase] -= 1
 
     def _require_phase(self, phase: Phase) -> None:

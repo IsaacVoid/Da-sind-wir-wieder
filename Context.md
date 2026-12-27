@@ -155,7 +155,9 @@ The code needs an answer to each of these to run, so it uses the assumption in t
 | How are property types and tiers placed? | At random in each game |
 | What happens to the credits and properties of a player who goes out? | They pay what they have. Their properties return to the bank without buildings or perks |
 | What if everyone left goes out on the same tax? | Nobody wins |
-| How many people can play? | Two or more |
+| How many people can play? | The engine takes two or more. Online rooms take 2 to 4, and 3 or more keeps saboteurs anonymous |
+| Can players see each other's Security levels? | No. Only the owner sees them. The rent of a disrupted property can still give them away |
+| What if a player gives up? | Their properties return to the bank without buildings or perks |
 
 ### Numbers
 

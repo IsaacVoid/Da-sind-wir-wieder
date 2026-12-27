@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from enum import Enum
+from enum import Enum, auto
 from random import Random
 from typing import ClassVar
 
@@ -26,8 +26,9 @@ class RandomEvent(ABC):
         """Pick the details of the event."""
 
     @property
-    @abstractmethod
-    def description(self) -> str: ...
+    def detail(self) -> str | None:
+        """What was drawn, for events that have variants."""
+        return None
 
     @abstractmethod
     def apply(self, player: Player, properties: list[Property], rng: Random) -> int:
@@ -45,8 +46,8 @@ class Voucher(RandomEvent):
         return cls(rng.choice(list(Purchase)))
 
     @property
-    def description(self) -> str:
-        return f"{balance.VOUCHER_PERCENT}% off your next {self.purchase.value}"
+    def detail(self) -> str:
+        return self.purchase.name
 
     def apply(self, player: Player, properties: list[Property], rng: Random) -> int:
         player.vouchers[self.purchase] += 1
@@ -68,11 +69,8 @@ class IncomeBoost(RandomEvent):
         return cls(type(rng.choice(properties)))
 
     @property
-    def description(self) -> str:
-        return (
-            f"{self.property_type.__name__} properties earn {balance.EVENT_BOOST_PERCENT}% "
-            f"more for {balance.EVENT_BOOST_ROUNDS} rounds"
-        )
+    def detail(self) -> str:
+        return self.property_type.__name__
 
     def apply(self, player: Player, properties: list[Property], rng: Random) -> int:
         player.boosted_rounds[self.property_type] = balance.EVENT_BOOST_ROUNDS
@@ -85,10 +83,6 @@ class BonusMoney(RandomEvent):
     @classmethod
     def draw(cls, rng: Random, properties: list[Property]) -> BonusMoney:
         return cls()
-
-    @property
-    def description(self) -> str:
-        return f"The bank pays you {balance.EVENT_BONUS} credits"
 
     def apply(self, player: Player, properties: list[Property], rng: Random) -> int:
         player.credits += balance.EVENT_BONUS
@@ -106,19 +100,15 @@ class HigherTax(RandomEvent):
     def draw(cls, rng: Random, properties: list[Property]) -> HigherTax:
         return cls()
 
-    @property
-    def description(self) -> str:
-        return f"Your next tax is {balance.EVENT_TAX_PERCENT}% higher"
-
     def apply(self, player: Player, properties: list[Property], rng: Random) -> int:
         player.has_higher_tax = True
         return 0
 
 
 class RepairScope(Enum):
-    ONE = "one of your properties"
-    SEVERAL = "several of your properties"
-    ALL = "all your properties"
+    ONE = auto()
+    SEVERAL = auto()
+    ALL = auto()
 
 
 class Repairs(RandomEvent):
@@ -138,8 +128,8 @@ class Repairs(RandomEvent):
         return cls(rng.choices(list(scopes), list(scopes.values()))[0])
 
     @property
-    def description(self) -> str:
-        return f"The buildings on {self.scope.value} need repairs"
+    def detail(self) -> str:
+        return self.scope.name
 
     def apply(self, player: Player, properties: list[Property], rng: Random) -> int:
         built = [p for p in properties if p.buildings]

@@ -1,0 +1,142 @@
+"""What one player is allowed to see, as plain data that can be sent as JSON."""
+
+from game import balance
+from game.board import Position
+from game.buildings import AdministrativeBuilding, Factory, House, Store
+from game.game import EventReport, Game, LogEntry, Phase, SabotageReport
+from game.player import Player, Purchase
+from game.properties import Perk, Property
+
+BUILDINGS = {b.__name__: b for b in (House, Store, Factory, AdministrativeBuilding)}
+LOG_LENGTH = 60
+
+
+def view_for(game: Game, viewer: Player) -> dict:
+    your_turn = viewer is game.current_player and not viewer.bankrupt
+    destinations = set()
+    if your_turn and game.phase is Phase.MOVE:
+        destinations = game.board.destinations(viewer.position, game.dice)
+    visible = [
+        entry
+        for entry in game.log
+        if not isinstance(entry, EventReport) or entry.player in (None, viewer)
+    ]
+    return {
+        "round": game.round,
+        "tax_round": -(-game.round // Game.TAX_INTERVAL) * Game.TAX_INTERVAL,
+        "phase": game.phase.name,
+        "dice": game.dice,
+        "current_player": game.players.index(game.current_player),
+        "winner": game.players.index(game.winner) if game.winner else None,
+        "you": game.players.index(viewer),
+        "your_turn": your_turn,
+        "destinations": sorted(destinations),
+        "ride_destinations": sorted(game.ride_destinations()) if your_turn else [],
+        "players": [
+            {"name": p.name, "position": p.position, "out": p.bankrupt} for p in game.players
+        ],
+        "private": _private(game, viewer, your_turn),
+        "squares": [
+            _square(game, viewer, position, property_)
+            for position, property_ in game.board.squares.items()
+        ],
+        "log": [_log_entry(game, entry) for entry in visible[-LOG_LENGTH:]],
+        "rules": {
+            "sabotage_first_round": balance.SABOTAGE_FIRST_ROUND,
+            "sabotage_fine": balance.SABOTAGE_FINE,
+            "disruption_rounds": balance.DISRUPTION_ROUNDS,
+            "voucher_percent": balance.VOUCHER_PERCENT,
+            "boost_percent": balance.EVENT_BOOST_PERCENT,
+            "boost_rounds": balance.EVENT_BOOST_ROUNDS,
+            "bonus": balance.EVENT_BONUS,
+            "tax_percent": balance.EVENT_TAX_PERCENT,
+            "max_buildings": balance.MAX_BUILDINGS_PER_PROPERTY,
+        },
+    }
+
+
+def _private(game: Game, viewer: Player, your_turn: bool) -> dict:
+    return {
+        "credits": viewer.credits,
+        "income": game.economy.income_for(viewer),
+        "tax": game.economy.tax_for(viewer),
+        "higher_tax": viewer.has_higher_tax,
+        "vouchers": {p.name: count for p, count in viewer.vouchers.items() if count},
+        "boosts": {t.__name__: rounds for t, rounds in viewer.boosted_rounds.items() if rounds},
+        "sabotages_left": game.sabotages_left if your_turn else 0,
+        "sabotage_cost": (
+            game.price_for(viewer, game.sabotage_cost, Purchase.SABOTAGE) if your_turn else None
+        ),
+    }
+
+
+def _square(game: Game, viewer: Player, position: Position, property_: Property) -> dict:
+    yours = property_.owner is viewer
+    square = {
+        "position": position,
+        "type": type(property_).__name__,
+        "tier": property_.tier,
+        "owner": game.players.index(property_.owner) if property_.owner else None,
+        "price": game.price_for(viewer, property_.price, Purchase.PROPERTY),
+        "land_income": balance.PROPERTY_INCOME[property_.tier],
+        "rent": game.economy.rent_for(property_) if property_.owner else 0,
+        "buildings": [type(b).__name__ for b in property_.buildings],
+        "perks": {
+            perk.name: level
+            for perk, level in property_.perks.items()
+            if level and (yours or perk is not Perk.SECURITY)
+        },
+        "disrupted_rounds": property_.disrupted_rounds,
+    }
+    if yours or property_.owner is None:
+        square["build_costs"] = {
+            name: game.price_for(
+                viewer,
+                game.economy.build_cost_for(viewer, property_, building),
+                Purchase.BUILDING,
+            )
+            for name, building in BUILDINGS.items()
+            if property_.can_build(building)
+        }
+    if yours:
+        square["perk_costs"] = {
+            perk.name: game.price_for(viewer, perk.cost, Purchase.PERK)
+            for perk in Perk
+            if property_.can_add_perk(perk)
+        }
+        square["resale_value"] = property_.resale_value
+    return square
+
+
+def _log_entry(game: Game, entry: LogEntry | SabotageReport | EventReport) -> dict:
+    def index(player: Player | None) -> int | None:
+        return None if player is None else game.players.index(player)
+
+    def position(property_: Property | None) -> Position | None:
+        return next((at for at, p in game.board.squares.items() if p is property_), None)
+
+    if isinstance(entry, SabotageReport):
+        return {
+            "kind": "SABOTAGE",
+            "round": entry.round,
+            "player": index(entry.victim),
+            "position": position(entry.property),
+            "detail": entry.kind.name,
+            "culprit": index(entry.culprit),
+        }
+    if isinstance(entry, EventReport):
+        return {
+            "kind": "EVENT",
+            "round": entry.round,
+            "player": index(entry.player),
+            "event": type(entry.event).__name__,
+            "detail": entry.event.detail,
+        }
+    return {
+        "kind": entry.action.name,
+        "round": entry.round,
+        "player": index(entry.player),
+        "position": position(entry.property),
+        "amount": entry.amount,
+        "detail": entry.detail,
+    }
