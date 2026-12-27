@@ -9,14 +9,15 @@ The rules engine is plain Python (3.10 or newer) with no dependencies and no use
 
 | Class | Responsibility |
 | --- | --- |
-| `Game` | Runs turns, rounds, taxes, and bankruptcy. A user interface calls only this class to act |
+| `Game` | Runs turns, rounds, taxes, sabotage, random events, and bankruptcy. A user interface calls only this class to act |
 | `Board` | Holds the 49 squares and finds where a roll can take a player |
-| `Economy` | Calculates income and tax, which depend on several properties |
-| `Property` | Holds the owner, tier, buildings, and perks, and calculates its rent. One subclass per property type sets its building costs and perks |
+| `Economy` | Calculates rent, building costs, income, and tax when they depend on several properties |
+| `Property` | Holds the owner, tier, buildings, and perks. One subclass per property type sets its prices, building costs, and perks |
 | `Building` | States cost, rent, and income. One subclass per building |
-| `Player` | Holds credits and position |
+| `RandomEvent` | Changes one player or all of them. One subclass per event |
+| `Player` | Holds credits, position, and the effects of random events |
 
-To add a building, subclass `Building` and list it in the `build_cost_change` of each property type that allows it. To add a property type, subclass `Property` and give it squares in `Board.PROPERTY_COUNTS`. To tune the game, edit `game/balance.py`.
+To add a building, subclass `Building` and list it in the `build_cost_change` of each property type that allows it. To add a property type, subclass `Property` and give it squares in `Board.PROPERTY_COUNTS`. To add a random event, subclass `RandomEvent` and list it in `EVENT_TYPES`. To tune the game, edit `game/balance.py`; property prices are in `game/properties.py`.
 
 ## Tests
 

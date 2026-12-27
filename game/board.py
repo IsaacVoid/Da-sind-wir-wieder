@@ -44,7 +44,7 @@ class Board:
     def shuffled(cls, rng: Random) -> Board:
         types = [t for t, count in cls.PROPERTY_COUNTS.items() for _ in range(count)]
         rng.shuffle(types)
-        tiers = list(balance.PROPERTY_PRICE)
+        tiers = list(balance.PROPERTY_INCOME)
         positions = [Position(x, y) for y in range(cls.SIZE) for x in range(cls.SIZE)]
         return cls(
             {

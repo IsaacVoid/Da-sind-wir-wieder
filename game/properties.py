@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from abc import ABC
+from collections import Counter
 from enum import Enum
 from typing import TYPE_CHECKING, ClassVar
 
@@ -15,36 +16,54 @@ if TYPE_CHECKING:
 class Perk(Enum):
     LUXURY_FINISHES = "Luxury finishes"
     IMPROVED_LOGISTICS = "Improved logistics"
+    SECURITY = "Security"
 
     @property
     def cost(self) -> int:
-        if self is Perk.LUXURY_FINISHES:
-            return balance.LUXURY_FINISHES_COST
-        return balance.IMPROVED_LOGISTICS_COST
+        """Cost of one level."""
+        return {
+            Perk.LUXURY_FINISHES: balance.LUXURY_FINISHES_COST,
+            Perk.IMPROVED_LOGISTICS: balance.IMPROVED_LOGISTICS_COST,
+            Perk.SECURITY: balance.SECURITY_COST_PER_LEVEL,
+        }[self]
+
+    @property
+    def max_level(self) -> int:
+        return 3 if self is Perk.SECURITY else 1
 
 
 class Property(ABC):
     """One square of the board."""
 
+    # Percentage of a sabotage that each level of security stops.
+    SECURITY_PROTECTION = (0, 50, 70, 90)
+
+    prices: ClassVar[dict[int, int]]  # Indexed by tier.
     # Percentage change in the cost of each building. A building that is not
     # listed cannot be built on this type of property.
     build_cost_change: ClassVar[dict[type[Building], int]] = {}
-    allowed_perks: ClassVar[frozenset[Perk]] = frozenset({Perk.LUXURY_FINISHES})
+    allowed_perks: ClassVar[frozenset[Perk]] = frozenset({Perk.LUXURY_FINISHES, Perk.SECURITY})
 
     def __init__(self, tier: int) -> None:
         self.tier = tier
         self.owner: Player | None = None
         self.buildings: list[Building] = []
-        self.perks: set[Perk] = set()
+        self.perks: Counter[Perk] = Counter()  # Level of each perk.
+        self.disruption_percent = 0
+        self.disrupted_rounds = 0
 
     @property
     def price(self) -> int:
-        return balance.PROPERTY_PRICE[self.tier]
+        return self.prices[self.tier]
 
     @property
     def resale_value(self) -> int:
-        value = self.price + sum(building.cost for building in self.buildings)
-        return value * balance.RESALE_PERCENT // 100
+        return (self.price + self.buildings_value) * balance.RESALE_PERCENT // 100
+
+    @property
+    def buildings_value(self) -> int:
+        """What the buildings here cost on this type of land, before discounts."""
+        return sum(self.build_cost(type(b)) for b in self.buildings)
 
     def can_build(self, building: type[Building]) -> bool:
         return (
@@ -53,38 +72,67 @@ class Property(ABC):
         )
 
     def build_cost(self, building: type[Building]) -> int:
+        """Cost on this type of land, before the owner's service discount."""
         return change_by_percent(building.cost, self.build_cost_change[building])
 
     def can_add_perk(self, perk: Perk) -> bool:
-        return perk in self.allowed_perks and perk not in self.perks
+        return perk in self.allowed_perks and self.perks[perk] < perk.max_level
 
     def rent(self) -> int:
-        """Credits another player pays for landing here."""
+        """Rent from the houses here. Terminals charge a fare; see Economy.rent_for."""
         rent = sum(building.rent for building in self.buildings)
         if Perk.LUXURY_FINISHES in self.perks:
             rent = change_by_percent(rent, 25)
-        return rent
+        return change_by_percent(rent, -self.disruption_percent)
 
     def income(self, store_boost_percent: int) -> int:
         """Credits paid to the owner each round."""
         stores = sum(b.income for b in self.buildings if isinstance(b, Store))
         others = sum(b.income for b in self.buildings if not isinstance(b, Store))
-        income = (
-            balance.PROPERTY_INCOME[self.tier]
-            + others
-            + change_by_percent(stores, store_boost_percent)
+        from_buildings = others + change_by_percent(stores, store_boost_percent)
+        income = balance.PROPERTY_INCOME[self.tier] + change_by_percent(
+            from_buildings, -self.disruption_percent
         )
         if Perk.IMPROVED_LOGISTICS in self.perks:
             income = change_by_percent(income, 5)
         return income
 
+    @property
+    def repair_cost(self) -> int:
+        """Credits the owner pays when saboteurs damage the buildings here."""
+        cost = self.buildings_value * balance.REPAIR_PERCENT // 100
+        return change_by_percent(cost, -self._protection)
+
+    def disrupt(self) -> None:
+        """Cut what the buildings here earn for the next rounds."""
+        self.disruption_percent = 100 - self._protection
+        self.disrupted_rounds = balance.DISRUPTION_ROUNDS
+
+    def finish_round(self) -> None:
+        if self.disrupted_rounds:
+            self.disrupted_rounds -= 1
+            if not self.disrupted_rounds:
+                self.disruption_percent = 0
+
+    @property
+    def _protection(self) -> int:
+        return self.SECURITY_PROTECTION[self.perks[Perk.SECURITY]]
+
+    @property
+    def caught_percent(self) -> int:
+        """Chance that saboteurs who strike here are caught."""
+        return balance.CAUGHT_PERCENT[self.perks[Perk.SECURITY]]
+
     def return_to_bank(self) -> None:
         self.owner = None
         self.buildings.clear()
         self.perks.clear()
+        self.disruption_percent = 0
+        self.disrupted_rounds = 0
 
 
 class Residential(Property):
+    prices = {1: 100, 2: 160, 3: 220}
     build_cost_change = {
         House: -25,
         Store: 25,
@@ -94,6 +142,7 @@ class Residential(Property):
 
 
 class Commercial(Property):
+    prices = {1: 180, 2: 260, 3: 340}
     build_cost_change = {
         House: 10,
         Store: -25,
@@ -104,6 +153,7 @@ class Commercial(Property):
 
 
 class Industrial(Property):
+    prices = {1: 220, 2: 310, 3: 400}
     build_cost_change = {
         House: 100,
         Store: 25,
@@ -114,6 +164,7 @@ class Industrial(Property):
 
 
 class Administrative(Property):
+    prices = {1: 100, 2: 160, 3: 220}
     build_cost_change = {
         House: 25,
         Store: 25,
@@ -123,12 +174,14 @@ class Administrative(Property):
 
 
 class TransportTerminal(Property):
-    """Its special effect is an open question in Context.md."""
+    """Links to every other terminal; see Game.ride and Economy.rent_for."""
 
+    prices = {1: 140, 2: 200, 3: 260}
     allowed_perks = frozenset()
 
 
 class Service(Property):
-    """Its special effect is an open question in Context.md."""
+    """Lowers its owner's building costs; see Economy.build_cost_for."""
 
+    prices = {1: 140, 2: 200, 3: 260}
     allowed_perks = frozenset()
