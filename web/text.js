@@ -1,167 +1,29 @@
-// Every word the players read. To add a language, translate this file.
+import en from "./text/en.js";
+import es from "./text/es.js";
 
-export const text = {
-  title: "Da sind wir wieder",
-  tagline: "Buy, build and sabotage your way to being the last one standing.",
-  yourName: "Your name",
-  roomCode: "Room code",
-  createRoom: "Create a room",
-  joinRoom: "Join room",
-  haveCode: "Got a code from a friend?",
-  newRoom: "Start another room",
-
-  room: "Room",
-  waiting: "Waiting for players",
-  invite: "Send this code or link to your friends. Each one plays on their own device.",
-  share: "Share link",
-  copied: "Link copied",
-  start: "Start game",
-  waitForHost: (host) => `${host} starts the game when everyone is here.`,
-  needPlayers: "You need at least 2 players. With 3 or more, saboteurs stay anonymous.",
-  you: "you",
-  offline: "offline",
-  emptySeat: "Open seat",
-  leave: "Leave",
-  confirmLeave: "Leave the game? Your properties go back to the bank and you cannot return.",
-  reconnecting: "Connection lost. Reconnecting…",
-
-  round: (n) => `Round ${n}`,
-  nextTax: (n, now) => (now ? "Tax this round" : `Tax in round ${n}`),
-  yourTurn: {
-    ROLL: "Your turn. Roll the dice.",
-    MOVE: "Pick one of the marked squares.",
-    MANAGE: "Buy, build or sabotage. End your turn when you are done.",
-  },
-  otherTurn: { ROLL: "is about to roll", MOVE: "is choosing where to go", MANAGE: "is doing business" },
-  youAreOut: "You are out. You can keep watching.",
-  wins: (name) => `${name} wins!`,
-  youWin: "You win!",
-  nobodyWins: "Everyone is broke. Nobody wins.",
-
-  roll: "Roll dice",
-  rideHint: "You are on a terminal. Before rolling, you can tap another one to ride there.",
-  move: "Move here",
-  ride: (fare) => (fare ? `Ride here for ${fare}` : "Ride here for free"),
-  endTurn: "End turn",
-  buy: (price) => `Buy for ${price}`,
-  sell: (value) => `Sell for ${value}`,
-  confirmSell: (value) => `Sell this property and everything on it for ${value} credits?`,
-
-  credits: "Credits",
-  income: "Income per round",
-  tax: "Next tax",
-  higher: "raised by an event",
-  onlyYou: "Only you can see this",
-  vouchers: "Vouchers",
-  voucher: { PROPERTY: "property", BUILDING: "building", PERK: "perk", SABOTAGE: "sabotage" },
-  voucherOff: (percent, kind, count) => `${percent}% off next ${kind}${count > 1 ? ` ×${count}` : ""}`,
-  boost: (percent, type, rounds) => `${type} +${percent}%, ${rounds} ${rounds === 1 ? "round" : "rounds"} left`,
-
-  tier: (n) => `Tier ${n}`,
-  owner: "Owner",
-  nobody: "Nobody",
-  price: "Price",
-  landIncome: "Land income per round",
-  rent: "Rent for visitors",
-  fare: "Fare for visitors",
-  selectSquare: "Tap a square to see what is on it.",
-  buildings: (n, max) => `Buildings ${n}/${max}`,
-  perks: "Perks",
-  buildHere: "Build",
-  costsHere: "Building costs here",
-  noBuildings: "Nothing can be built here.",
-  disrupted: (rounds) => `Disrupted: earning less for ${rounds} more ${rounds === 1 ? "round" : "rounds"}`,
-  type: {
-    Residential: "Residential",
-    Commercial: "Commercial",
-    Industrial: "Industrial",
-    Administrative: "Administrative",
-    TransportTerminal: "Transport terminal",
-    Service: "Service",
-  },
-  typeHint: {
-    TransportTerminal: "The fare grows with each terminal its owner has.",
-    Service: "Each service you own makes your buildings 5% cheaper.",
-  },
-  building: {
-    House: "House",
-    Store: "Store",
-    Factory: "Factory",
-    AdministrativeBuilding: "Administrative building",
-  },
-  buildingEffect: {
-    House: (b) => `+${b.rent} rent`,
-    Store: (b) => `+${b.income} per round`,
-    Factory: (b) => `+${b.income} per round, boosts your stores`,
-    AdministrativeBuilding: () => "-10% on all your tax",
-  },
-  perk: {
-    LUXURY_FINISHES: "Luxury finishes",
-    IMPROVED_LOGISTICS: "Improved logistics",
-    SECURITY: "Security",
-  },
-  perkEffect: {
-    LUXURY_FINISHES: "+25% rent",
-    IMPROVED_LOGISTICS: "+5% income",
-    SECURITY: "Weakens sabotage by 50%, 70%, then 90%",
-  },
-  level: (n) => `level ${n}`,
-
-  sabotage: "Sabotage",
-  sabotageLater: (round) => `Agents are for hire from round ${round}.`,
-  sabotageLeft: (n) => `${n} left this turn`,
-  sabotageKind: { DISRUPTION: "Disrupt", DAMAGE: "Damage" },
-  sabotageEffect: {
-    DISRUPTION: (rounds) => `Its buildings earn less for ${rounds} rounds`,
-    DAMAGE: () => "The owner pays for repairs",
-  },
-  sabotageRisk: (fine) => `It strikes 2 to 6 rival turns from now. If your agents are caught, you are named and fined ${fine}.`,
-  sabotageOrdered: "Agents hired. Nobody else knows.",
-
-  logTitle: "What happened",
-  logEmpty: "Nothing yet.",
-  log: {
-    RIDE: (e) => `${e.who} rode the train to ${e.where}${e.amount ? ` for ${e.amount}` : ""}`,
-    MOVE: (e) => `${e.who} moved to ${e.where}`,
-    RENT: (e) => `${e.who} owed ${e.amount} for landing there`,
-    BUY: (e) => `${e.who} bought ${e.where}`,
-    BUILD: (e) => `${e.who} built on ${e.where}: ${text.building[e.detail]}`,
-    PERK: (e) => `${e.who} upgraded ${e.where}: ${text.perk[e.detail]}`,
-    SELL: (e) => `${e.who} sold ${e.where}`,
-    INCOME: () => "Everyone collected income",
-    TAX: () => "Everyone paid tax",
-    OUT: (e) => `${e.who} could not pay and is out`,
-    LEAVE: (e) => `${e.who} left the game`,
-    SABOTAGE: (e) =>
-      `Sabotage! ${e.detail === "DAMAGE" ? "Damage at" : "Disruption at"} ${e.where}, owned by ${e.who}. ` +
-      (e.culprit ? `Caught: ${e.culprit}.` : "Nobody was caught."),
-    EVENT: (e, rules) => `${e.personal ? "Just for you" : "For everyone"}: ${text.event[e.event](e.detail, rules)}`,
-  },
-  event: {
-    Voucher: (kind, r) => `${r.voucher_percent}% off the next ${text.voucher[kind]}.`,
-    IncomeBoost: (type, r) => `${text.type[type]} land earns ${r.boost_percent}% more for ${r.boost_rounds} rounds.`,
-    BonusMoney: (_, r) => `the bank pays out ${r.bonus} credits.`,
-    HigherTax: (_, r) => `the next tax is ${r.tax_percent}% higher.`,
-    Repairs: (scope) =>
-      ({
-        ONE: "one property with buildings needs repairs.",
-        SEVERAL: "several properties with buildings need repairs.",
-        ALL: "every property with buildings needs repairs.",
-      })[scope],
-  },
-  everyone: "Everyone",
-  column: "ABCDEFG",
-
-  errors: {
-    bad_name: "Use a name of 1 to 16 characters.",
-    name_taken: "Someone in that room already has this name.",
-    room_not_found: "There is no room with that code.",
-    room_full: "That room is full.",
-    game_started: "That game has already started.",
-    server_full: "The server is full. Try again later.",
-    unknown_player: "You are no longer in that room.",
-    too_few_players: "You need at least 2 players.",
-    other: "That is not possible right now.",
-    network: "Could not reach the server. Check your connection.",
-  },
+// To add a language, translate text/en.js and list it here.
+const LANGUAGES = {
+  en: { name: "English", text: en },
+  es: { name: "Español", text: es },
 };
+
+const ofDevice = navigator.languages.map((tag) => tag.slice(0, 2)).find((code) => code in LANGUAGES);
+
+export let language;
+export let text; // Every word the players read, in their language.
+
+export const languages = Object.entries(LANGUAGES).map(([code, { name }]) => ({ code, name }));
+
+function use(code) {
+  language = code;
+  text = LANGUAGES[code].text;
+  document.documentElement.lang = code;
+}
+
+export function chooseLanguage(code) {
+  localStorage.setItem("language", code);
+  use(code);
+}
+
+const saved = localStorage.getItem("language");
+use(saved in LANGUAGES ? saved : ofDevice ?? "en");

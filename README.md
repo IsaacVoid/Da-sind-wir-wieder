@@ -31,6 +31,8 @@ To add a building, subclass `Building` and list it in the `build_cost_change` of
 | `server/storage.py` | Saves every room in one SQLite file after each change |
 | `server/app.py` | Connects browsers to rooms and sends each player their own view |
 
+The page is in `web/`. Its words are in `web/text/`, one file per language, and each player picks their own.
+
 Install and run it with Python 3.10 or newer:
 
 ```sh

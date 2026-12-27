@@ -3,10 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#20313a">
+<meta name="theme-color">
 <title>Da sind wir wieder</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' rx='5' fill='%2320313a'/><path fill='%23f2b544' d='M4 12l8-7 8 7v8h-6v-5h-4v5H4z'/></svg>">
 <link rel="stylesheet" href="style.css">
+<script>
+  // Runs before the first paint, so the dark screen never flashes white.
+  function applyTheme() {
+    const theme = localStorage.getItem("theme") ?? "dark";
+    document.documentElement.dataset.theme = theme;
+    document.querySelector("meta[name=theme-color]").content = theme === "dark" ? "#021136" : "#f3ecdf";
+  }
+  applyTheme();
+</script>
 </head>
 <body>
 <svg hidden>

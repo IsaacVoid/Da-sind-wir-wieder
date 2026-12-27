@@ -1,4 +1,4 @@
-import { text } from "./text.js";
+import { chooseLanguage, language, languages, text } from "./text.js";
 
 const app = document.querySelector("#app");
 const toasts = document.querySelector("#toasts");
@@ -137,7 +137,7 @@ function render() {
   updateClock();
 }
 
-function renderHome(code = "") {
+function renderHome(code = "", typed = {}) {
   const name = () => app.querySelector("#name").value;
   const join = (event) => {
     event.preventDefault();
@@ -153,7 +153,7 @@ function renderHome(code = "") {
         "form",
         { class: "card", onsubmit: join },
         el("label", { for: "name" }, text.yourName),
-        el("input", { id: "name", maxlength: 16, required: true, autocomplete: "nickname", value: localStorage.getItem("name") ?? "" }),
+        el("input", { id: "name", maxlength: 16, required: true, autocomplete: "nickname", value: typed.name ?? localStorage.getItem("name") ?? "" }),
         !code && el("button", {
           type: "button",
           class: "primary",
@@ -161,10 +161,40 @@ function renderHome(code = "") {
         }, text.createRoom),
         !code && el("p", { class: "divider" }, text.haveCode),
         el("label", { for: "code" }, text.roomCode),
-        el("input", { id: "code", class: "code", maxlength: 5, minlength: 5, required: true, autocomplete: "off", autocapitalize: "characters", value: code }),
+        el("input", { id: "code", class: "code", maxlength: 5, minlength: 5, required: true, autocomplete: "off", autocapitalize: "characters", value: typed.code ?? code }),
         el("button", { class: code ? "primary" : "" }, text.joinRoom),
       ),
+      settings(() => renderHome(code, { name: name(), code: app.querySelector("#code").value })),
     ),
+  );
+}
+
+function settings(redraw) {
+  return el(
+    "div",
+    { class: "settings" },
+    languages.map(({ code, name }) =>
+      el("button", {
+        type: "button",
+        lang: code,
+        "aria-pressed": String(code === language),
+        "data-focus": `language-${code}`,
+        onclick: () => {
+          chooseLanguage(code);
+          redraw();
+        },
+      }, name),
+    ),
+    el("button", {
+      type: "button",
+      "data-focus": "theme",
+      onclick: () => {
+        const dark = document.documentElement.dataset.theme === "dark";
+        localStorage.setItem("theme", dark ? "light" : "dark");
+        applyTheme(); // Defined in index.html.
+      },
+      // The stylesheet shows the one that fits the current theme.
+    }, el("span", { class: "to-dark" }, text.darkMode), el("span", { class: "to-light" }, text.lightMode)),
   );
 }
 
@@ -204,6 +234,7 @@ function lobbyScreen() {
         : el("p", { class: "hint" }, text.waitForHost(view.seats[0].name)),
       el("button", { class: "quiet", onclick: () => send("leave"), "data-focus": "leave" }, text.leave),
     ),
+    settings(render),
   );
 }
 
@@ -230,7 +261,7 @@ function gameScreen() {
     playersStrip(),
     boardView(),
     el("section", { class: "panel" }, statusCard(), selected ? squareCard(squareAt(selected.split(","))) : el("p", { class: "hint card" }, text.selectSquare)),
-    el("section", { class: "side" }, privateCard(), logCard()),
+    el("section", { class: "side" }, privateCard(), logCard(), settings(render)),
   );
 }
 
