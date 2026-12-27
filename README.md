@@ -5,7 +5,7 @@ The rules and open design questions are in [Context.md](Context.md).
 
 ## Architecture
 
-The rules engine is plain Python (3.10 or newer) with no dependencies and no user interface.
+The rules engine in `game/` is plain Python (3.10 or newer) with no dependencies and no user interface.
 
 | Class | Responsibility |
 | --- | --- |
@@ -21,8 +21,28 @@ The rules engine is plain Python (3.10 or newer) with no dependencies and no use
 
 To add a building, subclass `Building` and list it in the `build_cost_change` of each property type that allows it. To add a property type, subclass `Property` and give it squares in `Board.PROPERTY_COUNTS`. To add a random event, subclass `RandomEvent` and list it in `EVENT_TYPES`. To tune the game, edit `game/balance.py`; property prices are in `game/properties.py`.
 
+## Online server
+
+`server/` puts the engine behind a web server, so each player uses their own device.
+
+| File | Responsibility |
+| --- | --- |
+| `server/rooms.py` | Joining, starting, checking each action, and playing for absent players |
+| `server/storage.py` | Saves every room in one SQLite file after each change |
+| `server/app.py` | Connects browsers to rooms and sends each player their own view |
+
+Install and run it with Python 3.10 or newer:
+
+```sh
+python3 -m venv .venv
+.venv/bin/pip install -r requirements-dev.txt
+.venv/bin/uvicorn server.app:app --ws-max-size 4096
+```
+
+Run one process only, because the rooms live in its memory. Set `DATABASE` to choose where the SQLite file goes. An update that changes the engine's classes can drop games in progress.
+
 ## Tests
 
 ```sh
-python3 -m unittest
+.venv/bin/python -m unittest
 ```
