@@ -1,14 +1,63 @@
 """What one player is allowed to see, as plain data that can be sent as JSON."""
 
 from game import balance
-from game.board import Position
+from game.board import Board, Position
 from game.buildings import AdministrativeBuilding, Factory, House, Store
+from game.economy import Economy
 from game.game import EventReport, Game, LogEntry, Phase, SabotageReport
 from game.player import Player, Purchase
 from game.properties import Perk, Property
 
 BUILDINGS = {b.__name__: b for b in (House, Store, Factory, AdministrativeBuilding)}
 LOG_LENGTH = 60
+
+
+def public_rules() -> dict:
+    """The numbers players may know. How often random events happen stays hidden."""
+    return {
+        "starting_credits": balance.STARTING_CREDITS,
+        "tax_interval": Game.TAX_INTERVAL,
+        "tax_per_property": balance.TAX_PER_PROPERTY,
+        "land_income": list(balance.PROPERTY_INCOME.values()),
+        "resale_percent": balance.RESALE_PERCENT,
+        "land": {
+            land.__name__: {
+                "squares": squares,
+                "prices": list(land.prices.values()),
+                "build_costs": {
+                    name: land(1).build_cost(building)
+                    for name, building in BUILDINGS.items()
+                    if building in land.build_cost_change
+                },
+            }
+            for land, squares in Board.PROPERTY_COUNTS.items()
+        },
+        "buildings": {
+            name: {"rent": building.rent, "income": building.income}
+            for name, building in BUILDINGS.items()
+        },
+        "max_buildings": balance.MAX_BUILDINGS_PER_PROPERTY,
+        "administrative_tax_percent": -Economy.ADMINISTRATIVE_TAX_CHANGE,
+        "service_discount_percent": -Economy.SERVICE_BUILD_COST_CHANGE,
+        "terminal_fare": Economy.TERMINAL_FARE,
+        "perk_costs": {perk.name: perk.cost for perk in Perk},
+        "security_protection": Property.SECURITY_PROTECTION,
+        "sabotage_first_round": balance.SABOTAGE_FIRST_ROUND,
+        "sabotage_cost": balance.SABOTAGE_COST,
+        "sabotage_cost_increase": balance.SABOTAGE_COST_INCREASE,
+        "sabotages_per_turn": Game.SABOTAGES_PER_TURN,
+        "sabotage_delay": Game.SABOTAGE_DELAY,
+        "sabotage_fine": balance.SABOTAGE_FINE,
+        "caught_percent": balance.CAUGHT_PERCENT,
+        "repair_percent": balance.REPAIR_PERCENT,
+        "disruption_rounds": balance.DISRUPTION_ROUNDS,
+        "voucher_percent": balance.VOUCHER_PERCENT,
+        "boost_percent": balance.EVENT_BOOST_PERCENT,
+        "boost_rounds": balance.EVENT_BOOST_ROUNDS,
+        "bonus": balance.EVENT_BONUS,
+        "tax_percent": balance.EVENT_TAX_PERCENT,
+        "event_repair_percent": balance.EVENT_REPAIR_PERCENT,
+    }
 
 
 def view_for(game: Game, viewer: Player) -> dict:
@@ -45,21 +94,7 @@ def view_for(game: Game, viewer: Player) -> dict:
             {"id": number, **_log_entry(game, entry)}
             for number, entry in list(enumerate(visible))[-LOG_LENGTH:]
         ],
-        "rules": {
-            "sabotage_first_round": balance.SABOTAGE_FIRST_ROUND,
-            "sabotage_fine": balance.SABOTAGE_FINE,
-            "disruption_rounds": balance.DISRUPTION_ROUNDS,
-            "voucher_percent": balance.VOUCHER_PERCENT,
-            "boost_percent": balance.EVENT_BOOST_PERCENT,
-            "boost_rounds": balance.EVENT_BOOST_ROUNDS,
-            "bonus": balance.EVENT_BONUS,
-            "tax_percent": balance.EVENT_TAX_PERCENT,
-            "buildings": {
-                name: {"rent": building.rent, "income": building.income}
-                for name, building in BUILDINGS.items()
-            },
-            "max_buildings": balance.MAX_BUILDINGS_PER_PROPERTY,
-        },
+        "rules": public_rules(),
     }
 
 

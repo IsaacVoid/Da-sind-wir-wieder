@@ -12,7 +12,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from game.game import IllegalAction
-from server.rooms import Room, RoomError, Seat
+from game.view import public_rules
+from server.rooms import MAX_MISSED_TURNS, TURN_SECONDS, Room, RoomError, Seat
 from server.storage import RoomStore
 
 MAX_ROOMS = 500
@@ -145,6 +146,14 @@ def create_app(database: Path) -> FastAPI:
         seat = room.join(name)
         app.state.hub.changed(room)
         return {"code": room.code, "token": seat.token}
+
+    @app.get("/api/rules")
+    async def rules() -> dict:
+        return {
+            **public_rules(),
+            "turn_seconds": TURN_SECONDS,
+            "max_missed_turns": MAX_MISSED_TURNS,
+        }
 
     @app.post("/api/rooms")
     async def create_room(request: NameRequest) -> dict:

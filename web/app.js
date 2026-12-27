@@ -2,6 +2,7 @@ import { chooseLanguage, language, languages, text } from "./text.js";
 
 const app = document.querySelector("#app");
 const toasts = document.querySelector("#toasts");
+const rulesPage = document.querySelector("#rules");
 
 let view = null; // The latest view from the server.
 let socket = null;
@@ -127,6 +128,87 @@ function announceNews() {
   lastLogId = log.at(-1)?.id ?? -1;
 }
 
+// --- Rules -----------------------------------------------------------------
+
+const rulesButton = () =>
+  el("button", { type: "button", class: "open-rules", onclick: openRules, "data-focus": "rules" }, text.handbook.title);
+
+async function openRules() {
+  let rules;
+  try {
+    const response = await fetch("/api/rules");
+    if (!response.ok) throw new Error(response.status);
+    rules = await response.json();
+  } catch {
+    return toast(text.errors.network, "error");
+  }
+  const draw = (part) => {
+    if (typeof part === "string") return el("p", {}, part);
+    if (Array.isArray(part)) return el("ul", {}, part.map((item) => el("li", {}, item)));
+    return rulesTable[part.table](rules);
+  };
+  rulesPage.replaceChildren(
+    el(
+      "div",
+      { class: "rules-bar" },
+      el("h2", { id: "rules-title" }, text.handbook.title),
+      el("strong", { id: "rules-turn", role: "status" }),
+      el("button", { type: "button", onclick: () => rulesPage.close() }, text.handbook.close),
+    ),
+    el("div", { class: "rules-text" }, text.handbook.sections(rules).map(({ title, parts }) =>
+      el("section", {}, el("h3", {}, title), parts.map(draw)),
+    )),
+  );
+  updateRulesTurn();
+  if (!rulesPage.open) rulesPage.showModal();
+  rulesPage.scrollTop = 0;
+}
+
+// The open page covers the game, so it says when the player has to go back.
+function updateRulesTurn() {
+  const note = rulesPage.querySelector("#rules-turn");
+  if (note) note.textContent = view?.game?.your_turn && view.game.phase !== "GAME_OVER" ? text.handbook.yourTurn : "";
+}
+
+const table = (head, rows) =>
+  el("table", {},
+    el("thead", {}, el("tr", {}, head.map((cell) => el("th", { scope: "col" }, cell)))),
+    el("tbody", {}, rows.map(([name, ...cells]) =>
+      el("tr", {}, el("th", { scope: "row" }, name), cells.map((cell) => el("td", {}, String(cell)))),
+    )),
+  );
+
+const landName = (type) => el("span", { class: `land ${type}` }, icon(type), el("span", {}, text.type[type]));
+
+const rulesTable = {
+  prices: ({ land }) =>
+    table(
+      ["", text.handbook.squares, ...[1, 2, 3].map((n) => el("span", { role: "img", "aria-label": text.tier(n) }, "•".repeat(n)))],
+      Object.entries(land).map(([type, { squares, prices }]) => [landName(type), squares, ...prices]),
+    ),
+  buildings: ({ land, buildings }) => {
+    const types = Object.keys(land).filter((type) => Object.keys(land[type].build_costs).length);
+    return el("div", { class: "icon-heads" }, table(
+      ["", ...types.map(landName)],
+      Object.keys(buildings).map((b) => [text.building[b], ...types.map((type) => land[type].build_costs[b])]),
+    ));
+  },
+  sabotage: ({ security_protection, caught_percent, repair_percent }) =>
+    table(
+      ["", text.sabotageKind.DISRUPTION, text.sabotageKind.DAMAGE, text.handbook.caught],
+      security_protection.map((protection, level) => [
+        level ? `${text.perk.SECURITY} ${level}` : text.handbook.withoutSecurity,
+        `-${100 - protection}%`,
+        `${(repair_percent * (100 - protection)) / 100}%`,
+        `${caught_percent[level]}%`,
+      ]),
+    ),
+};
+
+rulesPage.addEventListener("click", (event) => {
+  if (event.target === rulesPage) rulesPage.close();
+});
+
 // --- Screens ---------------------------------------------------------------
 
 function render() {
@@ -135,6 +217,7 @@ function render() {
   if (!connected) app.prepend(el("p", { class: "banner", role: "alert" }, text.reconnecting));
   if (focused) app.querySelector(`[data-focus="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
   updateClock();
+  updateRulesTurn();
 }
 
 function renderHome(code = "", typed = {}) {
@@ -164,6 +247,7 @@ function renderHome(code = "", typed = {}) {
         el("input", { id: "code", class: "code", maxlength: 5, minlength: 5, required: true, autocomplete: "off", autocapitalize: "characters", value: typed.code ?? code }),
         el("button", { class: code ? "primary" : "" }, text.joinRoom),
       ),
+      rulesButton(),
       settings(() => renderHome(code, { name: name(), code: app.querySelector("#code").value })),
     ),
   );
@@ -234,6 +318,7 @@ function lobbyScreen() {
         : el("p", { class: "hint" }, text.waitForHost(view.seats[0].name)),
       el("button", { class: "quiet", onclick: () => send("leave"), "data-focus": "leave" }, text.leave),
     ),
+    rulesButton(),
     settings(render),
   );
 }
@@ -258,7 +343,7 @@ function gameScreen() {
       el("span", {}, text.nextTax(game.tax_round, game.tax_round === game.round)),
       el("span", { id: "clock", role: "timer" }),
     ),
-    playersStrip(),
+    el("div", { class: "top" }, playersStrip(), rulesButton()),
     boardView(),
     el("section", { class: "panel" }, statusCard(), selected ? squareCard(squareAt(selected.split(","))) : el("p", { class: "hint card" }, text.selectSquare)),
     el("section", { class: "side" }, privateCard(), logCard(), settings(render)),

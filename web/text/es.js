@@ -152,6 +152,115 @@ const text = {
   },
   column: "ABCDEFG",
 
+  handbook: {
+    title: "Reglas",
+    close: "Cerrar",
+    yourTurn: "¡Es tu turno!",
+    squares: "Casillas",
+    withoutSecurity: "Sin Seguridad",
+    caught: "Te atrapan",
+    sections: (r) => [
+      {
+        title: "Objetivo",
+        parts: [
+          `Todos empiezan en el centro del tablero con ${r.starting_credits} créditos. Compra propiedades, construye en ellas y haz que tus rivales se queden sin dinero. Quien no puede pagar una deuda queda fuera. Gana el último en pie.`,
+        ],
+      },
+      {
+        title: "Tu turno",
+        parts: [
+          [
+            "Tira dos dados de 3 caras.",
+            "Usa un dado para cada dirección, o suma los dos en una sola. Con un 2 y un 3 puedes moverte 2 hacia arriba y 3 a la izquierda, o 5 hacia un lado.",
+            "Si la casilla es de un rival, pagas su renta o su pasaje.",
+            "Compra la casilla en la que estás, si no tiene dueño. También puedes construir, mejorar o vender cualquiera de tus propiedades, y sabotear a tus rivales.",
+            `Termina tu turno. Tienes ${r.turn_seconds} segundos para todo. Después, el juego lo termina por ti, y si pierdes ${r.max_missed_turns} turnos seguidos quedas fuera.`,
+          ],
+        ],
+      },
+      {
+        title: "Ingresos e impuestos",
+        parts: [
+          "Una ronda termina cuando todos jugaron su turno. Entonces cada propiedad le paga a su dueño.",
+          `Cada ${r.tax_interval} rondas, después de cobrar tus ingresos, pagas ${r.tax_per_property} créditos de impuestos por cada propiedad que tengas.`,
+        ],
+      },
+      {
+        title: "Propiedades",
+        parts: [
+          `Cada propiedad tiene un nivel, que se muestra con 1 a 3 puntos. Por sí solo, el terreno paga ${r.land_income.join(" / ")} créditos por ronda, según el nivel. Estos son los precios:`,
+          { table: "prices" },
+          `El banco te compra una propiedad por el ${r.resale_percent}% de su precio y de lo que cuestan ahí sus construcciones.`,
+        ],
+      },
+      {
+        title: "Construcciones",
+        parts: [
+          `En cada propiedad caben ${r.max_buildings} construcciones. El costo depende del terreno:`,
+          { table: "buildings" },
+          [
+            `Casa: los visitantes te pagan ${r.buildings.House.rent} de renta.`,
+            `Tienda: te paga ${r.buildings.Store.income} por ronda.`,
+            `Fábrica: te paga ${r.buildings.Factory.income} por ronda e impulsa todas tus tiendas. Tus primeras 4 fábricas suman 10% cada una, las siguientes 4 suman 8%, las siguientes 4 suman 6%, y así hasta llegar a 0%.`,
+            `Edificio administrativo: baja todos tus impuestos ${r.administrative_tax_percent}%. Cada edificio extra baja lo que queda.`,
+          ],
+        ],
+      },
+      {
+        title: "Mejoras",
+        parts: [
+          [
+            `Acabados de lujo (${r.perk_costs.LUXURY_FINISHES}): +25% de renta en esa propiedad.`,
+            `Logística mejorada (${r.perk_costs.IMPROVED_LOGISTICS}): +5% de ingresos en esa propiedad. Solo para terrenos comerciales e industriales.`,
+            `Seguridad (${r.perk_costs.SECURITY} por nivel, hasta 3): debilita los sabotajes en esa propiedad. Solo tú puedes verla.`,
+          ],
+          "Las terminales de transporte y los servicios no admiten construcciones ni mejoras.",
+        ],
+      },
+      {
+        title: "Terminales de transporte y servicios",
+        parts: [
+          "Si empiezas tu turno en una terminal, puedes viajar a otra antes de tirar los dados. Puedes viajar una vez por turno.",
+          `Llegar a la terminal de un rival, al moverte o al viajar, cuesta ${r.terminal_fare} créditos por cada terminal que tenga ese rival.`,
+          `Cada propiedad de servicios que tengas abarata ${r.service_discount_percent}% tus construcciones.`,
+        ],
+      },
+      {
+        title: "Sabotaje",
+        parts: [
+          `Desde la ronda ${r.sabotage_first_round} puedes contratar agentes en secreto contra una propiedad rival que tenga construcciones. En cada turno tienes un límite al azar de ${r.sabotages_per_turn[0]} a ${r.sabotages_per_turn[1]}. El primero cuesta ${r.sabotage_cost} créditos, y cada uno más en el mismo turno cuesta ${r.sabotage_cost_increase} más.`,
+          `Ocurren después de ${r.sabotage_delay[0]} a ${r.sabotage_delay[1]} turnos de otros jugadores. Ni siquiera tú sabes exactamente cuándo.`,
+          [
+            `Interrumpir: las construcciones generan menos ingresos y renta durante ${r.disruption_rounds} rondas.`,
+            "Dañar: el dueño paga reparaciones, una parte de lo que cuestan las construcciones.",
+          ],
+          "La Seguridad debilita los dos, y hace más fácil que te atrapen:",
+          { table: "sabotage" },
+          `Todos ven qué propiedad fue atacada, pero no quién lo hizo. Si atrapan a tus agentes, se sabe que fuiste tú y pagas una multa de ${r.sabotage_fine}.`,
+        ],
+      },
+      {
+        title: "Eventos al azar",
+        parts: [
+          "Al tirar los dados puede ocurrir una sorpresa. Algunas son solo para ti y otras afectan a todos.",
+          [
+            `Descuento: ${r.voucher_percent}% menos en tu próxima propiedad, construcción, mejora o sabotaje. Se usa automáticamente.`,
+            `Impulso: un tipo de propiedad gana ${r.boost_percent}% más durante ${r.boost_rounds} rondas.`,
+            `Bono: el banco paga ${r.bonus} créditos.`,
+            `Más impuestos: tu próximo impuesto sube ${r.tax_percent}%.`,
+            `Reparaciones: pagas el ${r.event_repair_percent}% de lo que cuestan las construcciones en una, varias o todas tus propiedades. Esto nunca te deja fuera.`,
+          ],
+        ],
+      },
+      {
+        title: "Qué pueden ver tus rivales",
+        parts: [
+          "Ven dónde estás, qué tienes y qué construyes. Nunca ven tus créditos, tus descuentos, tus niveles de Seguridad, tus eventos personales ni los sabotajes que contratas.",
+        ],
+      },
+    ],
+  },
+
   errors: {
     bad_name: "Usa un nombre de 1 a 16 caracteres.",
     name_taken: "Alguien en esa sala ya tiene ese nombre.",

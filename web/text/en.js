@@ -150,6 +150,116 @@ const text = {
   },
   column: "ABCDEFG",
 
+  handbook: {
+    title: "Rules",
+    close: "Close",
+    yourTurn: "It's your turn!",
+    squares: "Squares",
+    withoutSecurity: "No Security",
+    caught: "Caught",
+    // A string is a paragraph, a list is a bulleted list, and { table } is drawn by app.js.
+    sections: (r) => [
+      {
+        title: "Goal",
+        parts: [
+          `Everyone starts in the middle of the board with ${r.starting_credits} credits. Buy properties, build on them, and make your rivals run out of money. A player who cannot pay a debt is out. The last one left wins.`,
+        ],
+      },
+      {
+        title: "Your turn",
+        parts: [
+          [
+            "Roll two dice with 3 sides each.",
+            "Use one die for each direction, or add both in one direction. With a 2 and a 3 you can move 2 up and 3 left, or 5 to one side.",
+            "If the square belongs to a rival, you pay its rent or fare.",
+            "Buy the square you are on, if nobody owns it. You can also build on, upgrade or sell any property you own, and sabotage rivals.",
+            `End your turn. You have ${r.turn_seconds} seconds for all of it. After that the game finishes your turn for you, and after ${r.max_missed_turns} missed turns in a row you are out.`,
+          ],
+        ],
+      },
+      {
+        title: "Income and tax",
+        parts: [
+          "A round ends when everyone has played. Then each property pays its owner.",
+          `Every ${r.tax_interval} rounds, after collecting income, you pay ${r.tax_per_property} credits of tax for each property you own.`,
+        ],
+      },
+      {
+        title: "Properties",
+        parts: [
+          `Each property has a tier, shown as 1 to 3 dots. The land alone pays ${r.land_income.join(" / ")} credits per round, by tier. These are the prices:`,
+          { table: "prices" },
+          `The bank buys a property back for ${r.resale_percent}% of its price and of what its buildings cost there.`,
+        ],
+      },
+      {
+        title: "Buildings",
+        parts: [
+          `Each property has room for ${r.max_buildings} buildings. The cost depends on the land:`,
+          { table: "buildings" },
+          [
+            `House: visitors pay you ${r.buildings.House.rent} of rent.`,
+            `Store: pays you ${r.buildings.Store.income} per round.`,
+            `Factory: pays you ${r.buildings.Factory.income} per round and boosts all your stores. Your first 4 factories add 10% each, the next 4 add 8%, the next 4 add 6%, and so on down to 0%.`,
+            `Administrative building: cuts all your tax by ${r.administrative_tax_percent}%. Each extra one cuts what is left.`,
+          ],
+        ],
+      },
+      {
+        title: "Perks",
+        parts: [
+          [
+            `Luxury finishes (${r.perk_costs.LUXURY_FINISHES}): +25% rent on that property.`,
+            `Improved logistics (${r.perk_costs.IMPROVED_LOGISTICS}): +5% income on that property. Only for commercial and industrial land.`,
+            `Security (${r.perk_costs.SECURITY} per level, up to 3): weakens sabotage on that property. Only you can see it.`,
+          ],
+          "Transport terminals and services take no buildings or perks.",
+        ],
+      },
+      {
+        title: "Transport terminals and services",
+        parts: [
+          "If you start your turn on a terminal, you can ride to another one before rolling. You can ride once per turn.",
+          `Landing on or riding to a rival's terminal costs ${r.terminal_fare} credits for each terminal that rival owns.`,
+          `Each service you own makes your buildings ${r.service_discount_percent}% cheaper.`,
+        ],
+      },
+      {
+        title: "Sabotage",
+        parts: [
+          `From round ${r.sabotage_first_round} you can secretly hire agents against a rival's property that has buildings. You get a random limit of ${r.sabotages_per_turn[0]} to ${r.sabotages_per_turn[1]} per turn. The first costs ${r.sabotage_cost} credits, and each further one in the same turn costs ${r.sabotage_cost_increase} more.`,
+          `They strike after ${r.sabotage_delay[0]} to ${r.sabotage_delay[1]} turns of other players. Not even you know exactly when.`,
+          [
+            `Disrupt: the buildings earn less income and rent for ${r.disruption_rounds} rounds.`,
+            "Damage: the owner pays for repairs, a share of what the buildings cost.",
+          ],
+          "Security weakens both, and makes it easier to catch you:",
+          { table: "sabotage" },
+          `Everyone sees what was hit, but not who did it. If your agents are caught, you are named and pay a fine of ${r.sabotage_fine}.`,
+        ],
+      },
+      {
+        title: "Random events",
+        parts: [
+          "Rolling the dice can set off a surprise. Some are just for you, and others affect everyone.",
+          [
+            `Voucher: ${r.voucher_percent}% off your next property, building, perk or sabotage. It is used automatically.`,
+            `Boost: one type of property earns ${r.boost_percent}% more for ${r.boost_rounds} rounds.`,
+            `Bonus: the bank pays ${r.bonus} credits.`,
+            `Higher tax: your next tax goes up ${r.tax_percent}%.`,
+            `Repairs: you pay ${r.event_repair_percent}% of what the buildings cost on one, several or all of your properties. This never knocks you out.`,
+          ],
+        ],
+      },
+      {
+        title: "What rivals can see",
+        parts: [
+          "They see where you are, what you own and what you build. They never see your credits, vouchers, Security levels, personal events or the sabotages you order.",
+        ],
+      },
+    ],
+  },
+
   errors: {
     bad_name: "Use a name of 1 to 16 characters.",
     name_taken: "Someone in that room already has this name.",
