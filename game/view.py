@@ -40,7 +40,11 @@ def view_for(game: Game, viewer: Player) -> dict:
             _square(game, viewer, position, property_)
             for position, property_ in game.board.squares.items()
         ],
-        "log": [_log_entry(game, entry) for entry in visible[-LOG_LENGTH:]],
+        # Numbered by what this player sees, so gaps cannot reveal hidden entries.
+        "log": [
+            {"id": number, **_log_entry(game, entry)}
+            for number, entry in list(enumerate(visible))[-LOG_LENGTH:]
+        ],
         "rules": {
             "sabotage_first_round": balance.SABOTAGE_FIRST_ROUND,
             "sabotage_fine": balance.SABOTAGE_FINE,
@@ -50,6 +54,10 @@ def view_for(game: Game, viewer: Player) -> dict:
             "boost_rounds": balance.EVENT_BOOST_ROUNDS,
             "bonus": balance.EVENT_BONUS,
             "tax_percent": balance.EVENT_TAX_PERCENT,
+            "buildings": {
+                name: {"rent": building.rent, "income": building.income}
+                for name, building in BUILDINGS.items()
+            },
             "max_buildings": balance.MAX_BUILDINGS_PER_PROPERTY,
         },
     }
