@@ -43,6 +43,17 @@ python3 -m venv .venv
 
 Run one process only, because the rooms live in its memory. Set `DATABASE` to choose where the SQLite file goes. An update that changes the engine's classes can drop games in progress.
 
+### Hosting on Fly.io
+
+`Dockerfile` builds the server, and `fly.toml` runs it on one small machine that is always on, with a 1 GB volume for the SQLite file. After `fly auth login`:
+
+```sh
+fly apps create da-sind-wir-wieder   # Only once
+fly deploy --ha=false
+```
+
+`--ha=false` keeps it to one machine, because two would not share their rooms. Players reconnect on their own after an update.
+
 ## Tests
 
 ```sh

@@ -1,0 +1,6 @@
+*
+!requirements.txt
+!game
+!server
+!web
+**/__pycache__
