@@ -5,9 +5,9 @@ const text = {
   tagline: "Buy, build and sabotage your way to being the last one standing.",
   yourName: "Your name",
   roomCode: "Room code",
-  createRoom: "Create a room",
+  createRoom: "Create room",
   joinRoom: "Join room",
-  haveCode: "Got a code from a friend?",
+  createHint: "Start a new game and invite your friends.",
   newRoom: "Start another room",
 
   waiting: "Waiting for players",
