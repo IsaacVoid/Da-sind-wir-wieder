@@ -172,6 +172,7 @@ header { display: flex; white-space: nowrap; gap: 1rem; align-items: baseline; p
 .players .current { border-color: var(--ink); background: var(--card); }
 .players .out { opacity: .5; text-decoration: line-through; }
 .board {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 3px;
@@ -206,6 +207,7 @@ header { display: flex; white-space: nowrap; gap: 1rem; align-items: baseline; p
 /* On a square with buildings the pieces move to the top corner, so they do not hide them. */
 .square .tokens:has(+ .buildings:not(:empty)) { inset: 1px 1px auto auto; flex-wrap: nowrap; }
 .square .tokens:has(+ .buildings:not(:empty)) .token { width: clamp(16px, 4.4vw, 26px); margin: 0 0 0 -6px; border-width: 1px; }
+.moving { position: absolute; z-index: 3; top: 0; left: 0; height: auto; aspect-ratio: 1; pointer-events: none; }
 .owned { box-shadow: inset 0 0 0 3px var(--owner); padding: 4px; }
 .o0 { --owner: var(--o0); background: var(--o0-land); } .o1 { --owner: var(--o1); background: var(--o1-land); }
 .o2 { --owner: var(--o2); background: var(--o2-land); } .o3 { --owner: var(--o3); background: var(--o3-land); }

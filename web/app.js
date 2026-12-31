@@ -9,6 +9,8 @@ let socket = null;
 let clockOffset = 0; // Server time minus this device's time, in seconds.
 let selected = null; // Position of the open square, such as "3,4".
 let lastLogId = null;
+let lastPositions = null; // Where each player stood in the view before.
+const trips = new Map(); // Seat number to the piece's journey on the board.
 let connected = false;
 let retryDelay = 500;
 
@@ -88,6 +90,7 @@ function connect(code) {
       clockOffset = message.now - Date.now() / 1000;
       view = message.view;
       announceNews();
+      planTrips();
       render();
     }
   };
@@ -129,6 +132,86 @@ function announceNews() {
     }
   }
   lastLogId = log.at(-1)?.id ?? -1;
+}
+
+// --- Moving pieces ---------------------------------------------------------
+
+const HOP_MS = 240; // For each square.
+const RIDE_MS = 800; // For a whole terminal ride.
+
+const center = (node, board) => {
+  const [a, b] = [node.getBoundingClientRect(), board.getBoundingClientRect()];
+  return { x: a.left - b.left + a.width / 2, y: a.top - b.top + a.height / 2, width: a.width };
+};
+
+// Runs before the new view is drawn, while the pieces are still on their old squares.
+function planTrips() {
+  const game = view.game;
+  const board = app.querySelector(".board");
+  if (board && lastPositions) {
+    game?.players.forEach(({ position, out }, seat) => {
+      const from = lastPositions[seat];
+      const piece = board.querySelector(`.square .p${seat}`);
+      if (out || !piece || key(from) === key(position)) return;
+      const last = game.log.findLast((entry) => entry.player === seat && ["MOVE", "RIDE"].includes(entry.kind));
+      const ride = last?.kind === "RIDE";
+      trips.set(seat, {
+        start: performance.now(),
+        from: center(piece, board),
+        squares: ride ? [position] : walk(from, position),
+        duration: ride ? RIDE_MS : HOP_MS * (Math.abs(position[0] - from[0]) + Math.abs(position[1] - from[1])),
+      });
+    });
+  }
+  lastPositions = game?.players.map((player) => player.position) ?? null;
+}
+
+// Every square on the way: first sideways, then up or down.
+function walk([x, y], [toX, toY]) {
+  const squares = [];
+  while (x !== toX) squares.push([(x += Math.sign(toX - x)), y]);
+  while (y !== toY) squares.push([x, (y += Math.sign(toY - y))]);
+  return squares;
+}
+
+// Every render draws a new board, so a journey continues from the time it started.
+function showTrips() {
+  const board = app.querySelector(".board");
+  if (!board || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  for (const [seat, trip] of trips) {
+    const elapsed = performance.now() - trip.start;
+    const piece = board.querySelector(`.square .p${seat}`);
+    if (!piece || elapsed >= trip.duration) {
+      trips.delete(seat);
+      continue;
+    }
+    const end = center(piece, board);
+    const stops = [
+      trip.from,
+      ...trip.squares.slice(0, -1).map((at) => center(board.querySelector(`[data-focus="square-${key(at)}"]`), board)),
+      end,
+    ];
+    const size = Math.max(trip.from.width, end.width);
+    const frame = ({ x, y, width }, easing) => ({ transform: `translate(${x}px, ${y}px) translate(-50%, -50%) scale(${width / size})`, easing });
+    const frames = stops.flatMap((stop, i) => {
+      const width = i > 0 && i < stops.length - 1 ? size : stop.width;
+      const here = frame({ ...stop, width }, "ease-in");
+      const next = stops[i + 1];
+      // The piece grows halfway to each square, like a small hop.
+      return next ? [here, frame({ x: (stop.x + next.x) / 2, y: (stop.y + next.y) / 2, width: size * 1.2 }, "ease-out")] : [here];
+    });
+    const moving = piece.cloneNode(true);
+    moving.classList.add("moving");
+    moving.style.width = `${size}px`;
+    board.append(moving);
+    piece.style.visibility = "hidden";
+    const animation = moving.animate(frames, { duration: trip.duration, fill: "both" });
+    animation.currentTime = elapsed;
+    animation.onfinish = () => {
+      moving.remove();
+      piece.style.visibility = "";
+    };
+  }
 }
 
 // --- Rules -----------------------------------------------------------------
@@ -222,6 +305,7 @@ function render() {
   if (focused) app.querySelector(`[data-focus="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
   updateClock();
   updateRulesTurn();
+  showTrips();
 }
 
 function renderHome(code = "", typed = {}) {
