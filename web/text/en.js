@@ -157,7 +157,8 @@ const text = {
     squares: "Squares",
     withoutSecurity: "No Security",
     caught: "Caught",
-    // A string is a paragraph, a list is a bulleted list, and { table } is drawn by app.js.
+    // A string is a paragraph, a list is a bulleted list, { icons } is a list with
+    // an icon for each item, and { table } is drawn by app.js.
     sections: (r) => [
       {
         title: "Goal",
@@ -197,22 +198,22 @@ const text = {
         parts: [
           `Each property has room for ${r.max_buildings} buildings. The cost depends on the land:`,
           { table: "buildings" },
-          [
-            `House: visitors pay you ${r.buildings.House.rent} of rent.`,
-            `Store: pays you ${r.buildings.Store.income} per round.`,
-            `Factory: pays you ${r.buildings.Factory.income} per round and boosts all your stores. Your first 4 factories add 10% each, the next 4 add 8%, the next 4 add 6%, and so on down to 0%.`,
-            `Administrative building: cuts all your tax by ${r.administrative_tax_percent}%. Each extra one cuts what is left.`,
-          ],
+          { icons: [
+            ["House", `House: visitors pay you ${r.buildings.House.rent} of rent.`],
+            ["Store", `Store: pays you ${r.buildings.Store.income} per round.`],
+            ["Factory", `Factory: pays you ${r.buildings.Factory.income} per round and boosts all your stores. Your first 4 factories add 10% each, the next 4 add 8%, the next 4 add 6%, and so on down to 0%.`],
+            ["AdministrativeBuilding", `Administrative building: cuts all your tax by ${r.administrative_tax_percent}%. Each extra one cuts what is left.`],
+          ] },
         ],
       },
       {
         title: "Perks",
         parts: [
-          [
-            `Luxury finishes (${r.perk_costs.LUXURY_FINISHES}): +25% rent on that property.`,
-            `Improved logistics (${r.perk_costs.IMPROVED_LOGISTICS}): +5% income on that property. Only for commercial and industrial land.`,
-            `Security (${r.perk_costs.SECURITY} per level, up to 3): weakens sabotage on that property. Only you can see it.`,
-          ],
+          { icons: [
+            ["LuxuryFinishes", `Luxury finishes (${r.perk_costs.LUXURY_FINISHES}): +25% rent on that property.`],
+            ["ImprovedLogistics", `Improved logistics (${r.perk_costs.IMPROVED_LOGISTICS}): +5% income on that property. Only for commercial and industrial land.`],
+            ["Security", `Security (${r.perk_costs.SECURITY} per level, up to 3): weakens sabotage on that property. Only you can see it.`],
+          ] },
           "Transport terminals and services take no buildings or perks.",
         ],
       },
@@ -229,10 +230,10 @@ const text = {
         parts: [
           `From round ${r.sabotage_first_round} you can secretly hire agents against a rival's property that has buildings. You get a random limit of ${r.sabotages_per_turn[0]} to ${r.sabotages_per_turn[1]} per turn. The first costs ${r.sabotage_cost} credits, and each further one in the same turn costs ${r.sabotage_cost_increase} more.`,
           `They strike after ${r.sabotage_delay[0]} to ${r.sabotage_delay[1]} turns of other players. Not even you know exactly when.`,
-          [
-            `Disrupt: the buildings earn less income and rent for ${r.disruption_rounds} rounds.`,
-            "Damage: the owner pays for repairs, a share of what the buildings cost.",
-          ],
+          { icons: [
+            ["Disruption", `Disrupt: the buildings earn less income and rent for ${r.disruption_rounds} rounds.`],
+            ["Damage", "Damage: the owner pays for repairs, a share of what the buildings cost."],
+          ] },
           "Security weakens both, and makes it easier to catch you:",
           { table: "sabotage" },
           `Everyone sees what was hit, but not who did it. If your agents are caught, you are named and pay a fine of ${r.sabotage_fine}.`,
@@ -242,13 +243,13 @@ const text = {
         title: "Random events",
         parts: [
           "Rolling the dice can set off a surprise. Some are just for you, and others affect everyone.",
-          [
-            `Voucher: ${r.voucher_percent}% off your next property, building, perk or sabotage. It is used automatically.`,
-            `Boost: one type of property earns ${r.boost_percent}% more for ${r.boost_rounds} rounds.`,
-            `Bonus: the bank pays ${r.bonus} credits.`,
-            `Higher tax: your next tax goes up ${r.tax_percent}%.`,
-            `Repairs: you pay ${r.event_repair_percent}% of what the buildings cost on one, several or all of your properties. This never knocks you out.`,
-          ],
+          { icons: [
+            ["Voucher", `Voucher: ${r.voucher_percent}% off your next property, building, perk or sabotage. It is used automatically.`],
+            ["IncomeBoost", `Boost: one type of property earns ${r.boost_percent}% more for ${r.boost_rounds} rounds.`],
+            ["BonusMoney", `Bonus: the bank pays ${r.bonus} credits.`],
+            ["HigherTax", `Higher tax: your next tax goes up ${r.tax_percent}%.`],
+            ["Repairs", `Repairs: you pay ${r.event_repair_percent}% of what the buildings cost on one, several or all of your properties. This never knocks you out.`],
+          ] },
         ],
       },
       {

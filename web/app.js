@@ -36,12 +36,15 @@ function icon(name, className = "icon") {
   return svg;
 }
 
-const BUILDING_ICON = {
-  House: "Residential",
-  Store: "Commercial",
-  Factory: "Industrial",
-  AdministrativeBuilding: "Administrative",
-};
+const drawing = (name) => el("img", { src: `icons/${name}.svg`, alt: "", decoding: "sync" });
+// A one-color drawing in the color of the text around it.
+const glyph = (name) => el("span", { class: "glyph", "aria-hidden": "true", style: `mask-image: url("icons/${name}.svg")` });
+
+const PIECES = ["Hat", "Car", "Cat", "Briefcase"]; // One for each seat.
+const PERK_ICON = { LUXURY_FINISHES: "LuxuryFinishes", IMPROVED_LOGISTICS: "ImprovedLogistics", SECURITY: "Security" };
+const SABOTAGE_ICON = { DISRUPTION: "Disruption", DAMAGE: "Damage" };
+const ONE_COLOR = [...Object.values(PERK_ICON), ...Object.values(SABOTAGE_ICON)];
+const picture = (name) => (ONE_COLOR.includes(name) ? glyph(name) : drawing(name));
 
 const send = (action, extra = {}) => socket?.send(JSON.stringify({ action, ...extra }));
 const key = (position) => position.join(",");
@@ -121,7 +124,7 @@ function announceNews() {
   if (lastLogId !== null) {
     for (const entry of log) {
       if (entry.id > lastLogId && ["EVENT", "SABOTAGE", "OUT"].includes(entry.kind)) {
-        toast(describe(entry), entry.kind.toLowerCase());
+        toast([newsIcon(entry), describe(entry)], `news ${entry.kind.toLowerCase()}`);
       }
     }
   }
@@ -145,6 +148,7 @@ async function openRules() {
   const draw = (part) => {
     if (typeof part === "string") return el("p", {}, part);
     if (Array.isArray(part)) return el("ul", {}, part.map((item) => el("li", {}, item)));
+    if (part.icons) return el("ul", { class: "pictured" }, part.icons.map(([name, item]) => el("li", { class: "news" }, picture(name), el("span", {}, item))));
     return rulesTable[part.table](rules);
   };
   rulesPage.replaceChildren(
@@ -190,12 +194,12 @@ const rulesTable = {
     const types = Object.keys(land).filter((type) => Object.keys(land[type].build_costs).length);
     return el("div", { class: "icon-heads" }, table(
       ["", ...types.map(landName)],
-      Object.keys(buildings).map((b) => [text.building[b], ...types.map((type) => land[type].build_costs[b])]),
+      Object.keys(buildings).map((b) => [el("span", { class: "news" }, drawing(b), text.building[b]), ...types.map((type) => land[type].build_costs[b])]),
     ));
   },
   sabotage: ({ security_protection, caught_percent, repair_percent }) =>
     table(
-      ["", text.sabotageKind.DISRUPTION, text.sabotageKind.DAMAGE, text.handbook.caught],
+      ["", ...["DISRUPTION", "DAMAGE"].map((kind) => [glyph(SABOTAGE_ICON[kind]), " ", text.sabotageKind[kind]]), text.handbook.caught],
       security_protection.map((protection, level) => [
         level ? `${text.perk.SECURITY} ${level}` : text.handbook.withoutSecurity,
         `-${100 - protection}%`,
@@ -309,7 +313,7 @@ function lobbyScreen() {
       el("button", { onclick: share, "data-focus": "share" }, text.share),
       el("ul", { class: "seats" }, seats.map((seat, i) =>
         seat
-          ? el("li", {}, token(i, seat.name), el("span", {}, seat.name), note(i, seat))
+          ? el("li", {}, token(i), el("span", {}, seat.name), note(i, seat))
           : el("li", { class: "empty" }, el("span", { class: "token" }), text.emptySeat),
       )),
       view.seats.length < 3 && el("p", { class: "hint" }, text.needPlayers),
@@ -328,8 +332,7 @@ function note(index, seat) {
   return words.length ? el("span", { class: "note" }, `(${words.join(", ")})`) : null;
 }
 
-const token = (index, name) =>
-  el("span", { class: `token p${index}`, "aria-hidden": "true" }, [...name][0].toUpperCase());
+const token = (index) => el("span", { class: `token p${index}`, "aria-hidden": "true" }, drawing(PIECES[index]));
 
 function gameScreen() {
   const game = view.game;
@@ -356,7 +359,7 @@ function playersStrip() {
     el(
       "li",
       { class: `${player.out ? "out" : ""} ${i === current_player && phase !== "GAME_OVER" ? "current" : ""}` },
-      token(i, player.name),
+      token(i),
       el("span", { class: "name" }, player.name),
       note(i, view.seats[i]),
     ),
@@ -397,8 +400,9 @@ function boardView() {
         },
       },
       el("span", { class: "head" }, icon(square.type), el("span", { class: "tier" }, "•".repeat(square.tier))),
-      el("span", { class: "tokens" }, here.map(([p, i]) => token(i, p.name))),
-      el("span", { class: "buildings" }, square.buildings.map((b) => icon(BUILDING_ICON[b]))),
+      el("span", { class: "tokens" }, here.map(([, i]) => token(i))),
+      el("span", { class: "buildings" }, square.buildings.map(drawing)),
+      square.disrupted_rounds > 0 && el("span", { class: "smoke" }, glyph("Smoke")),
     );
   }));
 }
@@ -438,17 +442,17 @@ function statusCard() {
 function privateCard() {
   const { private: mine, rules, players, you, phase } = view.game;
   const chips = [
-    ...Object.entries(mine.vouchers).map(([kind, count]) => text.voucherOff(rules.voucher_percent, text.voucher[kind], count)),
-    ...Object.entries(mine.boosts).map(([type, rounds]) => text.boost(rules.boost_percent, text.type[type], rounds)),
+    ...Object.entries(mine.vouchers).map(([kind, count]) => [drawing("Voucher"), text.voucherOff(rules.voucher_percent, text.voucher[kind], count)]),
+    ...Object.entries(mine.boosts).map(([type, rounds]) => [drawing("IncomeBoost"), text.boost(rules.boost_percent, text.type[type], rounds)]),
   ];
   return el(
     "div",
     { class: "card" },
     el("p", { class: "label" }, text.onlyYou),
     facts([
-      [text.credits, el("strong", { class: "credits" }, String(mine.credits))],
+      [text.credits, el("strong", { class: "credits" }, glyph("Credits"), String(mine.credits))],
       [text.income, signed(mine.income)],
-      [text.tax, signed(-mine.tax) + (mine.higher_tax ? ` (${text.higher})` : "")],
+      [text.tax, mine.higher_tax ? [drawing("HigherTax"), `${signed(-mine.tax)} (${text.higher})`] : signed(-mine.tax)],
     ]),
     chips.length > 0 && el("ul", { class: "chips" }, chips.map((chip) => el("li", {}, chip))),
     !players[you].out && phase !== "GAME_OVER" &&
@@ -468,12 +472,13 @@ function squareCard(square) {
   const free = square.owner === null;
   const standingHere = key(game.players[game.you].position) === id;
   const fare = free || yours ? 0 : square.rent;
-  const option = (focus, name, effect, cost, onclick) =>
+  const option = (focus, picture, name, effect, cost, onclick) =>
     el(
       "button",
       { class: "option", disabled: !canManage || cost > credits, onclick, "data-focus": focus },
+      picture,
       el("span", {}, el("strong", {}, name), el("small", {}, effect)),
-      el("span", { class: "cost" }, String(cost)),
+      el("span", { class: "cost" }, glyph("Credits"), String(cost)),
     );
   const builds = Object.entries(square.build_costs ?? {});
   return el(
@@ -486,7 +491,7 @@ function squareCard(square) {
       el("button", { class: "primary", disabled: fare > credits, onclick: () => send("ride", at(square)), "data-focus": "ride" }, text.ride(fare)),
     canManage && free && standingHere &&
       el("button", { class: "primary", disabled: square.price > credits, onclick: () => send("buy"), "data-focus": "buy" }, text.buy(square.price)),
-    square.disrupted_rounds > 0 && el("p", { class: "warning" }, text.disrupted(square.disrupted_rounds)),
+    square.disrupted_rounds > 0 && el("p", { class: "warning news" }, glyph("Smoke"), text.disrupted(square.disrupted_rounds)),
     facts([
       [text.owner, free ? text.nobody : game.players[square.owner].name],
       free && [text.price, String(square.price)],
@@ -498,7 +503,8 @@ function squareCard(square) {
       ],
       Object.keys(square.perks).length > 0 && [
         text.perks,
-        Object.entries(square.perks).map(([p, level]) => text.perk[p] + (p === "SECURITY" ? ` ${text.level(level)}` : "")).join(", "),
+        Object.entries(square.perks).map(([p, level]) =>
+          el("span", { class: "perk" }, glyph(PERK_ICON[p]), text.perk[p] + (p === "SECURITY" ? ` ${text.level(level)}` : ""))),
       ],
     ]),
     text.typeHint[square.type] && el("p", { class: "hint" }, text.typeHint[square.type]),
@@ -509,13 +515,13 @@ function squareCard(square) {
     yours && builds.length > 0 && [
       el("h3", {}, text.buildHere),
       builds.map(([b, cost]) =>
-        option(`build-${b}`, text.building[b], text.buildingEffect[b](game.rules.buildings[b]), cost, () => send("build", { ...at(square), building: b })),
+        option(`build-${b}`, drawing(b), text.building[b], text.buildingEffect[b](game.rules.buildings[b]), cost, () => send("build", { ...at(square), building: b })),
       ),
     ],
     yours && Object.keys(square.perk_costs).length > 0 && [
       el("h3", {}, text.perks),
       Object.entries(square.perk_costs).map(([p, cost]) =>
-        option(`perk-${p}`, text.perk[p], text.perkEffect[p], cost, () => send("perk", { ...at(square), perk: p })),
+        option(`perk-${p}`, glyph(PERK_ICON[p]), text.perk[p], text.perkEffect[p], cost, () => send("perk", { ...at(square), perk: p })),
       ),
     ],
     yours && canManage && el("button", {
@@ -529,7 +535,7 @@ function squareCard(square) {
         ? el("p", { class: "hint" }, text.sabotageLater(game.rules.sabotage_first_round))
         : [
             canManage && sabotages_left > 0 && ["DISRUPTION", "DAMAGE"].map((kind) =>
-              option(`sabotage-${kind}`, text.sabotageKind[kind], text.sabotageEffect[kind](game.rules.disruption_rounds), sabotage_cost, () => {
+              option(`sabotage-${kind}`, glyph(SABOTAGE_ICON[kind]), text.sabotageKind[kind], text.sabotageEffect[kind](game.rules.disruption_rounds), sabotage_cost, () => {
                 send("sabotage", { ...at(square), kind });
                 toast(text.sabotageOrdered);
               }),
@@ -538,6 +544,13 @@ function squareCard(square) {
           ],
     ],
   );
+}
+
+function newsIcon({ kind, event, detail }) {
+  if (kind === "EVENT") return drawing(event);
+  if (kind === "SABOTAGE") return glyph(SABOTAGE_ICON[detail]);
+  if (kind === "PERK") return glyph(PERK_ICON[detail]);
+  return null;
 }
 
 function describe(entry) {
@@ -561,7 +574,7 @@ function logCard() {
       round = entry.round;
       rows.push(el("li", { class: "round" }, text.round(round)));
     }
-    rows.push(el("li", { class: entry.kind.toLowerCase() }, describe(entry)));
+    rows.push(el("li", { class: `news ${entry.kind.toLowerCase()}` }, newsIcon(entry), describe(entry)));
   }
   return el(
     "div",

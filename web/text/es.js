@@ -198,22 +198,22 @@ const text = {
         parts: [
           `En cada propiedad caben ${r.max_buildings} construcciones. El costo depende del terreno:`,
           { table: "buildings" },
-          [
-            `Casa: los visitantes te pagan ${r.buildings.House.rent} de renta.`,
-            `Tienda: te paga ${r.buildings.Store.income} por ronda.`,
-            `Fábrica: te paga ${r.buildings.Factory.income} por ronda e impulsa todas tus tiendas. Tus primeras 4 fábricas suman 10% cada una, las siguientes 4 suman 8%, las siguientes 4 suman 6%, y así hasta llegar a 0%.`,
-            `Edificio administrativo: baja todos tus impuestos ${r.administrative_tax_percent}%. Cada edificio extra baja lo que queda.`,
-          ],
+          { icons: [
+            ["House", `Casa: los visitantes te pagan ${r.buildings.House.rent} de renta.`],
+            ["Store", `Tienda: te paga ${r.buildings.Store.income} por ronda.`],
+            ["Factory", `Fábrica: te paga ${r.buildings.Factory.income} por ronda e impulsa todas tus tiendas. Tus primeras 4 fábricas suman 10% cada una, las siguientes 4 suman 8%, las siguientes 4 suman 6%, y así hasta llegar a 0%.`],
+            ["AdministrativeBuilding", `Edificio administrativo: baja todos tus impuestos ${r.administrative_tax_percent}%. Cada edificio extra baja lo que queda.`],
+          ] },
         ],
       },
       {
         title: "Mejoras",
         parts: [
-          [
-            `Acabados de lujo (${r.perk_costs.LUXURY_FINISHES}): +25% de renta en esa propiedad.`,
-            `Logística mejorada (${r.perk_costs.IMPROVED_LOGISTICS}): +5% de ingresos en esa propiedad. Solo para terrenos comerciales e industriales.`,
-            `Seguridad (${r.perk_costs.SECURITY} por nivel, hasta 3): debilita los sabotajes en esa propiedad. Solo tú puedes verla.`,
-          ],
+          { icons: [
+            ["LuxuryFinishes", `Acabados de lujo (${r.perk_costs.LUXURY_FINISHES}): +25% de renta en esa propiedad.`],
+            ["ImprovedLogistics", `Logística mejorada (${r.perk_costs.IMPROVED_LOGISTICS}): +5% de ingresos en esa propiedad. Solo para terrenos comerciales e industriales.`],
+            ["Security", `Seguridad (${r.perk_costs.SECURITY} por nivel, hasta 3): debilita los sabotajes en esa propiedad. Solo tú puedes verla.`],
+          ] },
           "Las terminales de transporte y los servicios no admiten construcciones ni mejoras.",
         ],
       },
@@ -230,10 +230,10 @@ const text = {
         parts: [
           `Desde la ronda ${r.sabotage_first_round} puedes contratar agentes en secreto contra una propiedad rival que tenga construcciones. En cada turno tienes un límite al azar de ${r.sabotages_per_turn[0]} a ${r.sabotages_per_turn[1]}. El primero cuesta ${r.sabotage_cost} créditos, y cada uno más en el mismo turno cuesta ${r.sabotage_cost_increase} más.`,
           `Ocurren después de ${r.sabotage_delay[0]} a ${r.sabotage_delay[1]} turnos de otros jugadores. Ni siquiera tú sabes exactamente cuándo.`,
-          [
-            `Interrumpir: las construcciones generan menos ingresos y renta durante ${r.disruption_rounds} rondas.`,
-            "Dañar: el dueño paga reparaciones, una parte de lo que cuestan las construcciones.",
-          ],
+          { icons: [
+            ["Disruption", `Interrumpir: las construcciones generan menos ingresos y renta durante ${r.disruption_rounds} rondas.`],
+            ["Damage", "Dañar: el dueño paga reparaciones, una parte de lo que cuestan las construcciones."],
+          ] },
           "La Seguridad debilita los dos, y hace más fácil que te atrapen:",
           { table: "sabotage" },
           `Todos ven qué propiedad fue atacada, pero no quién lo hizo. Si atrapan a tus agentes, se sabe que fuiste tú y pagas una multa de ${r.sabotage_fine}.`,
@@ -243,13 +243,13 @@ const text = {
         title: "Eventos al azar",
         parts: [
           "Al tirar los dados puede ocurrir una sorpresa. Algunas son solo para ti y otras afectan a todos.",
-          [
-            `Descuento: ${r.voucher_percent}% menos en tu próxima propiedad, construcción, mejora o sabotaje. Se usa automáticamente.`,
-            `Impulso: un tipo de propiedad gana ${r.boost_percent}% más durante ${r.boost_rounds} rondas.`,
-            `Bono: el banco paga ${r.bonus} créditos.`,
-            `Más impuestos: tu próximo impuesto sube ${r.tax_percent}%.`,
-            `Reparaciones: pagas el ${r.event_repair_percent}% de lo que cuestan las construcciones en una, varias o todas tus propiedades. Esto nunca te deja fuera.`,
-          ],
+          { icons: [
+            ["Voucher", `Descuento: ${r.voucher_percent}% menos en tu próxima propiedad, construcción, mejora o sabotaje. Se usa automáticamente.`],
+            ["IncomeBoost", `Impulso: un tipo de propiedad gana ${r.boost_percent}% más durante ${r.boost_rounds} rondas.`],
+            ["BonusMoney", `Bono: el banco paga ${r.bonus} créditos.`],
+            ["HigherTax", `Más impuestos: tu próximo impuesto sube ${r.tax_percent}%.`],
+            ["Repairs", `Reparaciones: pagas el ${r.event_repair_percent}% de lo que cuestan las construcciones en una, varias o todas tus propiedades. Esto nunca te deja fuera.`],
+          ] },
         ],
       },
       {
