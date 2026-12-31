@@ -42,7 +42,6 @@ const drawing = (name) => el("img", { src: `icons/${name}.svg`, alt: "", decodin
 // A one-color drawing in the color of the text around it.
 const glyph = (name) => el("span", { class: "glyph", "aria-hidden": "true", style: `mask-image: url("icons/${name}.svg")` });
 
-const PIECES = ["Hat", "Car", "Cat", "Briefcase"]; // One for each seat.
 const PERK_ICON = { LUXURY_FINISHES: "LuxuryFinishes", IMPROVED_LOGISTICS: "ImprovedLogistics", SECURITY: "Security" };
 const SABOTAGE_ICON = { DISRUPTION: "Disruption", DAMAGE: "Damage" };
 const ONE_COLOR = [...Object.values(PERK_ICON), ...Object.values(SABOTAGE_ICON)];
@@ -406,6 +405,7 @@ function lobbyScreen() {
           ? el("li", {}, token(i), el("span", {}, seat.name), note(i, seat))
           : el("li", { class: "empty" }, el("span", { class: "token" }), text.emptySeat),
       )),
+      piecePicker(),
       view.seats.length < 3 && el("p", { class: "hint" }, text.needPlayers),
       view.you === 0
         ? el("button", { class: "primary", disabled: !view.can_start, onclick: () => send("start"), "data-focus": "start" }, text.start)
@@ -417,12 +417,33 @@ function lobbyScreen() {
   );
 }
 
+function piecePicker() {
+  return el("div", { role: "group", "aria-labelledby": "pieces-title" },
+    el("h3", { id: "pieces-title" }, text.choosePiece),
+    el("div", { class: "pieces" }, view.pieces.map((piece) => {
+      const owner = view.seats.findIndex((seat) => seat.piece === piece);
+      const mine = owner === view.you;
+      const name = owner < 0 || mine ? text.piece[piece] : `${text.piece[piece]}, ${view.seats[owner].name}`;
+      return el("button", {
+        type: "button",
+        class: owner < 0 ? "" : `p${owner}`,
+        title: name,
+        "aria-label": name,
+        "aria-pressed": String(mine),
+        disabled: owner >= 0 && !mine,
+        onclick: () => mine || send("choose_piece", { piece }),
+        "data-focus": `piece-${piece}`,
+      }, glyph(piece));
+    })),
+  );
+}
+
 function note(index, seat) {
   const words = [index === view.you && text.you, !seat.connected && text.offline].filter(Boolean);
   return words.length ? el("span", { class: "note" }, `(${words.join(", ")})`) : null;
 }
 
-const token = (index) => el("span", { class: `token p${index}`, "aria-hidden": "true" }, drawing(PIECES[index]));
+const token = (index) => el("span", { class: `token p${index}`, "aria-hidden": "true" }, drawing(view.seats[index].piece));
 
 function gameScreen() {
   const game = view.game;

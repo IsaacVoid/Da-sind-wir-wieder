@@ -15,6 +15,20 @@ MAX_NAME_LENGTH = 16
 TURN_SECONDS = 90
 MAX_MISSED_TURNS = 3
 CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ"
+# Each one is a drawing in web/icons.
+PIECES = (
+    "Hat",
+    "Car",
+    "Cat",
+    "Briefcase",
+    "TopHat",
+    "Duck",
+    "Dog",
+    "Rocket",
+    "Penguin",
+    "Raccoon",
+    "Train",
+)
 
 
 class RoomError(Exception):
@@ -26,8 +40,9 @@ class RoomError(Exception):
 
 
 class Seat:
-    def __init__(self, name: str) -> None:
+    def __init__(self, name: str, piece: str) -> None:
         self.name = name
+        self.piece = piece
         self.token = secrets.token_urlsafe(24)
         self.missed_turns = 0
 
@@ -41,6 +56,12 @@ class Room:
         self.updated_at = 0.0
         self._turn: tuple[int, Player] | None = None
 
+    def __setstate__(self, state: dict) -> None:
+        self.__dict__.update(state)
+        # Rooms saved before players could choose gave each seat its own piece.
+        for seat, piece in zip(self.seats, PIECES):
+            vars(seat).setdefault("piece", piece)
+
     def join(self, name: str) -> Seat:
         name = " ".join(name.split())
         if not 1 <= len(name) <= MAX_NAME_LENGTH:
@@ -51,7 +72,8 @@ class Room:
             raise RoomError("room_full")
         if name.casefold() in (seat.name.casefold() for seat in self.seats):
             raise RoomError("name_taken")
-        self.seats.append(Seat(name))
+        taken = {seat.piece for seat in self.seats}
+        self.seats.append(Seat(name, next(p for p in PIECES if p not in taken)))
         return self.seats[-1]
 
     def seat_for(self, token: str) -> Seat:
@@ -64,7 +86,7 @@ class Room:
         """Carry out what a player asked for."""
         action = message.get("action")
         if self.game is None:
-            self._act_in_lobby(seat, action)
+            self._act_in_lobby(seat, action, message)
         else:
             self._act_in_game(seat, action, message)
             seat.missed_turns = 0
@@ -91,11 +113,13 @@ class Room:
         view = {
             "code": self.code,
             "seats": [
-                {"name": s.name, "connected": s.token in connected} for s in self.seats
+                {"name": s.name, "piece": s.piece, "connected": s.token in connected}
+                for s in self.seats
             ],
             "you": self.seats.index(seat),
             "can_start": seat is self.seats[0] and len(self.seats) >= MIN_PLAYERS,
             "max_players": MAX_PLAYERS,
+            "pieces": PIECES,
             "game": None,
             "deadline": None,
         }
@@ -108,9 +132,16 @@ class Room:
     def _player(self, seat: Seat) -> Player:
         return self.game.players[self.seats.index(seat)]
 
-    def _act_in_lobby(self, seat: Seat, action: str) -> None:
+    def _act_in_lobby(self, seat: Seat, action: str, message: dict) -> None:
         if action == "leave":
             self.seats.remove(seat)
+        elif action == "choose_piece":
+            piece = message.get("piece")
+            if piece not in PIECES:
+                raise RoomError("bad_request")
+            if any(s.piece == piece for s in self.seats if s is not seat):
+                raise RoomError("piece_taken")
+            seat.piece = piece
         elif action == "start":
             if seat is not self.seats[0]:
                 raise RoomError("only_host")

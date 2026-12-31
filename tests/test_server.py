@@ -40,6 +40,27 @@ class RoomTest(unittest.TestCase):
         with self.assertRaisesRegex(RoomError, "game_started"):
             room.join("E")
 
+    def test_each_player_has_a_different_piece(self):
+        room = Room()
+        ana, ben = room.join("Ana"), room.join("Ben")
+        first = ana.piece
+        self.assertNotEqual(first, ben.piece)
+        room.act(ana, {"action": "choose_piece", "piece": "Duck"}, 0)
+        room.act(ana, {"action": "choose_piece", "piece": "Duck"}, 0)
+        with self.assertRaisesRegex(RoomError, "piece_taken"):
+            room.act(ben, {"action": "choose_piece", "piece": "Duck"}, 0)
+        for piece in ("Dragon", None, []):
+            with self.subTest(piece=piece), self.assertRaisesRegex(RoomError, "bad_request"):
+                room.act(ben, {"action": "choose_piece", "piece": piece}, 0)
+        room.act(ben, {"action": "choose_piece", "piece": first}, 0)
+        eva = room.join("Eva")
+        self.assertEqual(len({ana.piece, ben.piece, eva.piece}), 3)
+        room.act(ana, {"action": "start"}, 0)
+        with self.assertRaisesRegex(RoomError, "bad_request"):
+            room.act(ana, {"action": "choose_piece", "piece": "Train"}, 0)
+        pieces = [seat["piece"] for seat in room.view(ben, set())["seats"]]
+        self.assertEqual(pieces, ["Duck", first, eva.piece])
+
     def test_malformed_and_out_of_turn_actions_change_nothing(self):
         room, (ana, ben) = self.start("Ana", "Ben")
         with self.assertRaisesRegex(RoomError, "not_your_turn"):

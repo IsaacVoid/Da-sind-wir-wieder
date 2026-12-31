@@ -118,6 +118,11 @@ input { width: 100%; min-height: 44px; padding: .5rem .75rem; border: 1px solid 
 .seats { margin: 1rem 0; }
 .seats li { display: flex; align-items: center; gap: .6rem; padding: .4rem 0; }
 .seats .empty { color: var(--muted); }
+.pieces { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: .4rem; margin-bottom: 1rem; }
+.pieces button { display: grid; place-items: center; height: 44px; margin: 0; padding: 0; border-color: var(--line); }
+.pieces .glyph { width: 28px; height: 28px; }
+.pieces :is(.p0, .p1, .p2, .p3) { color: #fff; }
+.pieces [aria-pressed="true"] { border: 2px solid #fff; box-shadow: 0 0 0 2px var(--ink); }
 .token {
   display: inline-grid;
   place-items: center;
