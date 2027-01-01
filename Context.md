@@ -26,15 +26,27 @@ Every property has a tier, which sets its price and how many credits it pays.
 2. The player rolls two three-sided dice (2D3). The roll can set off a random event (section 9).
 3. The player moves along the x axis, the y axis, or both. Each die can go to a different axis, or both dice can add up in one direction. With a 2 and a 3, the player can move 2 up and 3 left, or 5 to one side.
 4. If another player owns the square, the player pays rent for its houses, or the fare if it is a terminal.
-5. The player can buy the property they stand on, if nobody owns it. They can also improve or sell any properties they own, and sabotage another player (section 8).
+5. The player can buy the property they stand on, if nobody owns it.
+
+After the roll, before or after they move, the player can also improve or sell any properties they own, and sabotage another player (section 8). They must move before they end their turn.
 
 ## 3. Round
 
 A round ends when every player has taken a turn. Each property then pays its owner credits, based on its tier, buildings, and perks.
 
-Every 4 rounds, each player pays the bank a tax for each property they own.
+Every 4 rounds, each player pays the bank a tax for each property they own. The first tax is 25 credits per property, and each later tax adds 25 more: 25, 50, 75, 100, and so on. The rising tax is what brings a long game to an end.
 
-A player who cannot pay rent, tax, repairs after a sabotage, or a fine is out of the game. The last player left wins.
+A player who cannot pay rent, a fare, tax, repairs after a sabotage, or a fine goes into debt. The last player left wins.
+
+### Debt
+
+The bank covers the debt with what the player owns, and takes only what the debt needs. The player keeps any change.
+
+1. It sells the player's buildings for 80% of what they cost on that type of land, before discounts.
+2. If that is not enough, it mortgages the player's properties for 50% of their price.
+3. If everything together does not cover the debt, all of it goes to whoever is owed, and the player is out of the game.
+
+A mortgaged property keeps its owner. It pays no income, charges no rent or fare, and is not taxed. It does not count as a terminal or service its owner has, and nobody can build on it, add perks to it, or sell it. Its owner can pay off the mortgage on their turn, after the roll, for the amount the bank gave plus 10%.
 
 ## 4. Buildings
 
@@ -137,7 +149,7 @@ The code needs an answer to each of these to run, so it uses the assumption in t
 | Question | Assumption in the code |
 | --- | --- |
 | Do several administrative buildings stack? | Yes. Each one takes 10% off the tax that remains |
-| Can a player ride to a terminal if they cannot pay the fare? | No. Riding is optional, so they stay where they are. A player who lands there and cannot pay is out |
+| Can a player ride to a terminal if they cannot pay the fare? | No. Riding is optional, so they stay where they are. A player who lands there and cannot pay goes into debt |
 | Do services also make perks cheaper? | No. Only buildings |
 | What does the bank pay for a property? | Half its price plus half the cost of its buildings on that type of land, before service discounts. Perks add nothing |
 | When does sabotage start? | Round 4, once three rounds are complete |
@@ -153,7 +165,9 @@ The code needs an answer to each of these to run, so it uses the assumption in t
 | What happens at the edge of the board? | Moves that leave the board are not allowed. Every square still has a legal move for every roll |
 | Where do players start? | On the center square |
 | How are property types and tiers placed? | At random in each game |
-| What happens to the credits and properties of a player who goes out? | They pay what they have. Their properties return to the bank without buildings or perks |
+| Which goods cover a debt first? | The cheapest building that covers what is missing, or else the most valuable one, and so on. Properties follow the same order once no buildings are left |
+| Can a player mortgage a property by choice? | No. Only a debt does it |
+| What happens to the credits and properties of a player who goes out? | Everything goes to the debt. Their properties return to the bank without buildings or perks |
 | What if everyone left goes out on the same tax? | Nobody wins |
 | How many people can play? | The engine takes two or more. Online rooms take 2 to 4, and 3 or more keeps saboteurs anonymous |
 | Can players see each other's Security levels? | No. Only the owner sees them. The rent of a disrupted property can still give them away |
@@ -161,4 +175,4 @@ The code needs an answer to each of these to run, so it uses the assumption in t
 
 ### Numbers
 
-These values are placeholders and live in `game/balance.py`: starting credits, number of tiers, income per tier, tax, resale percentage, building limit per property, and the cost, rent, and income of each building and perk. Sabotage adds its first round, its cost and increase, the fine, the chances of being caught, how long a disruption lasts, and the share paid for repairs. Random events add their chances and the size of each effect; how often each one is drawn is in `game/events.py`.
+These values are placeholders and live in `game/balance.py`: starting credits, number of tiers, income per tier, the first tax and its increase, resale percentage, building limit per property, the mortgage percentage and its interest, and the cost, rent, and income of each building and perk. Sabotage adds its first round, its cost and increase, the fine, the chances of being caught, how long a disruption lasts, and the share paid for repairs. Random events add their chances and the size of each effect; how often each one is drawn is in `game/events.py`.

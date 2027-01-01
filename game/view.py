@@ -18,8 +18,12 @@ def public_rules() -> dict:
         "starting_credits": balance.STARTING_CREDITS,
         "tax_interval": Game.TAX_INTERVAL,
         "tax_per_property": balance.TAX_PER_PROPERTY,
+        "tax_increase": balance.TAX_INCREASE,
         "land_income": list(balance.PROPERTY_INCOME.values()),
         "resale_percent": balance.RESALE_PERCENT,
+        "debt_sale_percent": Property.DEBT_SALE_PERCENT,
+        "mortgage_percent": balance.MORTGAGE_PERCENT,
+        "mortgage_interest_percent": balance.MORTGAGE_INTEREST_PERCENT,
         "land": {
             land.__name__: {
                 "squares": squares,
@@ -72,7 +76,8 @@ def view_for(game: Game, viewer: Player) -> dict:
     ]
     return {
         "round": game.round,
-        "tax_round": -(-game.round // Game.TAX_INTERVAL) * Game.TAX_INTERVAL,
+        "tax_round": game.tax_round,
+        "tax_per_property": game.tax_per_property,
         "phase": game.phase.name,
         "dice": game.dice,
         "current_player": game.players.index(game.current_player),
@@ -101,8 +106,9 @@ def view_for(game: Game, viewer: Player) -> dict:
 def _private(game: Game, viewer: Player, your_turn: bool) -> dict:
     return {
         "credits": viewer.credits,
+        "collateral": game.economy.collateral_for(viewer),
         "income": game.economy.income_for(viewer),
-        "tax": game.economy.tax_for(viewer),
+        "tax": game.economy.tax_for(viewer, game.tax_per_property),
         "higher_tax": viewer.has_higher_tax,
         "vouchers": {p.name: count for p, count in viewer.vouchers.items() if count},
         "boosts": {t.__name__: rounds for t, rounds in viewer.boosted_rounds.items() if rounds},
@@ -130,6 +136,7 @@ def _square(game: Game, viewer: Player, position: Position, property_: Property)
             if level and (yours or perk is not Perk.SECURITY)
         },
         "disrupted_rounds": property_.disrupted_rounds,
+        "mortgaged": property_.mortgaged,
     }
     if yours or property_.owner is None:
         square["build_costs"] = {
@@ -147,7 +154,10 @@ def _square(game: Game, viewer: Player, position: Position, property_: Property)
             for perk in Perk
             if property_.can_add_perk(perk)
         }
-        square["resale_value"] = property_.resale_value
+        if property_.mortgaged:
+            square["redeem_cost"] = property_.redeem_cost
+        else:
+            square["resale_value"] = property_.resale_value
     return square
 
 

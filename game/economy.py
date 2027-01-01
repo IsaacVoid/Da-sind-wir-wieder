@@ -18,6 +18,8 @@ class Economy:
 
     def rent_for(self, property_: Property) -> int:
         """Credits another player pays the owner for arriving at an owned property."""
+        if property_.mortgaged:
+            return 0
         if isinstance(property_, TransportTerminal):
             return self.TERMINAL_FARE * self._count_owned(TransportTerminal, property_.owner)
         return property_.rent()
@@ -39,14 +41,18 @@ class Economy:
             income += change_by_percent(property_.income(boost), event_boost)
         return income
 
-    def tax_for(self, player: Player) -> int:
+    def tax_for(self, player: Player, per_property: int) -> int:
         properties = self.board.owned_by(player)
-        tax = balance.TAX_PER_PROPERTY * len(properties)
+        tax = per_property * sum(not p.mortgaged for p in properties)
         for _ in range(self._count(AdministrativeBuilding, properties)):
             tax = change_by_percent(tax, self.ADMINISTRATIVE_TAX_CHANGE)
         if player.has_higher_tax:
             tax = change_by_percent(tax, balance.EVENT_TAX_PERCENT)
         return tax
+
+    def collateral_for(self, player: Player) -> int:
+        """The most the bank would pay to cover the player's debts."""
+        return sum(p.collateral for p in self.board.owned_by(player))
 
     @staticmethod
     def store_boost_percent(factories: int) -> int:
@@ -54,7 +60,10 @@ class Economy:
         return sum(max(0, 10 - 2 * (index // 4)) for index in range(factories))
 
     def _count_owned(self, property_type: type[Property], player: Player) -> int:
-        return sum(isinstance(p, property_type) for p in self.board.owned_by(player))
+        return sum(
+            isinstance(p, property_type) and not p.mortgaged
+            for p in self.board.owned_by(player)
+        )
 
     @staticmethod
     def _count(building_type, properties) -> int:

@@ -37,12 +37,17 @@ class Property(ABC):
 
     # Percentage of a sabotage that each level of security stops.
     SECURITY_PROTECTION = (0, 50, 70, 90)
+    # What the bank pays for a building when it covers its owner's debt.
+    DEBT_SALE_PERCENT = 80
 
     prices: ClassVar[dict[int, int]]  # Indexed by tier.
     # Percentage change in the cost of each building. A building that is not
     # listed cannot be built on this type of property.
     build_cost_change: ClassVar[dict[type[Building], int]] = {}
     allowed_perks: ClassVar[frozenset[Perk]] = frozenset({Perk.LUXURY_FINISHES, Perk.SECURITY})
+    # A mortgaged property keeps its owner but does nothing until it is redeemed.
+    # The default also covers games saved before mortgages existed.
+    mortgaged = False
 
     def __init__(self, tier: int) -> None:
         self.tier = tier
@@ -65,9 +70,28 @@ class Property(ABC):
         """What the buildings here cost on this type of land, before discounts."""
         return sum(self.build_cost(type(b)) for b in self.buildings)
 
+    @property
+    def mortgage_value(self) -> int:
+        return self.price * balance.MORTGAGE_PERCENT // 100
+
+    @property
+    def redeem_cost(self) -> int:
+        return change_by_percent(self.mortgage_value, balance.MORTGAGE_INTEREST_PERCENT)
+
+    def debt_sale_value(self, building: Building) -> int:
+        return self.build_cost(type(building)) * self.DEBT_SALE_PERCENT // 100
+
+    @property
+    def collateral(self) -> int:
+        """What the bank would pay to cover a debt with everything here."""
+        if self.mortgaged:
+            return 0
+        return self.mortgage_value + sum(self.debt_sale_value(b) for b in self.buildings)
+
     def can_build(self, building: type[Building]) -> bool:
         return (
-            building in self.build_cost_change
+            not self.mortgaged
+            and building in self.build_cost_change
             and len(self.buildings) < balance.MAX_BUILDINGS_PER_PROPERTY
         )
 
@@ -76,7 +100,11 @@ class Property(ABC):
         return change_by_percent(building.cost, self.build_cost_change[building])
 
     def can_add_perk(self, perk: Perk) -> bool:
-        return perk in self.allowed_perks and self.perks[perk] < perk.max_level
+        return (
+            not self.mortgaged
+            and perk in self.allowed_perks
+            and self.perks[perk] < perk.max_level
+        )
 
     def rent(self) -> int:
         """Rent from the houses here. Terminals charge a fare; see Economy.rent_for."""
@@ -87,6 +115,8 @@ class Property(ABC):
 
     def income(self, store_boost_percent: int) -> int:
         """Credits paid to the owner each round."""
+        if self.mortgaged:
+            return 0
         stores = sum(b.income for b in self.buildings if isinstance(b, Store))
         others = sum(b.income for b in self.buildings if not isinstance(b, Store))
         from_buildings = others + change_by_percent(stores, store_boost_percent)
@@ -123,8 +153,15 @@ class Property(ABC):
         """Chance that saboteurs who strike here are caught."""
         return balance.CAUGHT_PERCENT[self.perks[Perk.SECURITY]]
 
+    def remove_building(self, building: Building) -> None:
+        self.buildings.remove(building)
+        if not self.buildings:  # Nothing is left to disrupt.
+            self.disruption_percent = 0
+            self.disrupted_rounds = 0
+
     def return_to_bank(self) -> None:
         self.owner = None
+        self.mortgaged = False
         self.buildings.clear()
         self.perks.clear()
         self.disruption_percent = 0

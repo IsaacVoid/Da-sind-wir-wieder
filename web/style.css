@@ -222,6 +222,8 @@ header { display: flex; white-space: nowrap; gap: 1rem; align-items: baseline; p
 .owned { box-shadow: inset 0 0 0 3px var(--owner); padding: 4px; }
 .o0 { --owner: var(--o0); background: var(--o0-land); } .o1 { --owner: var(--o1); background: var(--o1-land); }
 .o2 { --owner: var(--o2); background: var(--o2-land); } .o3 { --owner: var(--o3); background: var(--o3-land); }
+/* Stripes in the owner's color say that the land is still theirs but does nothing. */
+.mortgaged { background-image: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--owner) 45%, transparent) 6px 9px); }
 .disrupted .buildings { opacity: .35; }
 .smoke { position: absolute; inset: 30% 0 0; display: grid; place-items: center; color: var(--ink); opacity: .75; pointer-events: none; }
 .smoke .glyph { width: 50%; height: auto; aspect-ratio: 1; }
@@ -234,9 +236,17 @@ header { display: flex; white-space: nowrap; gap: 1rem; align-items: baseline; p
 .panel, .side { display: grid; gap: .6rem; align-content: start; }
 .status.mine { border: 2px solid var(--accent); }
 .status p { margin: 0; }
+.status .warning { margin-top: .3rem; }
+.answers { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; margin-top: .8rem; }
 .status p + .primary, .status .hint, .status h2 + .button { margin-top: .6rem; }
-.dice { display: inline-flex; gap: .3rem; margin-left: .6rem; }
-.dice span { display: grid; place-items: center; width: 1.7rem; height: 1.7rem; border-radius: 5px; background: var(--ink); color: var(--on-ink); font-weight: 700; }
+.dice { display: inline-flex; vertical-align: middle; gap: .3rem; margin-left: .6rem; }
+.dice > span, .cube i { display: grid; place-items: center; width: 1.7rem; height: 1.7rem; border-radius: 5px; background: var(--ink); color: var(--on-ink); font-weight: 700; }
+.dice > .rolling { background: none; perspective: 8rem; }
+.cube { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; }
+.cube i { position: absolute; inset: 0; border: 1px solid var(--muted); font-style: normal; backface-visibility: hidden; transform: var(--side) translateZ(.85rem); }
+.cube i:nth-child(1) { --side: rotateY(0deg); } .cube i:nth-child(2) { --side: rotateY(180deg); }
+.cube i:nth-child(3) { --side: rotateY(90deg); } .cube i:nth-child(4) { --side: rotateY(-90deg); }
+.cube i:nth-child(5) { --side: rotateX(90deg); } .cube i:nth-child(6) { --side: rotateX(-90deg); }
 .details h2 { display: flex; align-items: center; gap: .5rem; color: var(--type); margin-bottom: .6rem; }
 .details > .primary { margin-bottom: .6rem; }
 .warning { color: var(--accent-text); font-weight: 600; }
@@ -258,13 +268,13 @@ dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .log ol { max-height: 320px; overflow-y: auto; margin-top: .5rem; font-size: .92rem; }
 .log li { padding: .15rem 0; }
 .log .round { margin-top: .4rem; color: var(--muted); font-weight: 600; }
-.log .sabotage, .log .out { color: var(--accent-text); font-weight: 600; }
+.log .sabotage, .log .debt, .log .out { color: var(--accent-text); font-weight: 600; }
 .log .event { color: var(--Administrative); font-weight: 600; }
 
 #toasts { position: fixed; z-index: 10; bottom: .8rem; left: 50%; width: min(92vw, 420px); transform: translateX(-50%); display: grid; gap: .4rem; pointer-events: none; }
 .toast.news { align-items: center; }
 .toast { padding: .7rem 1rem; border-radius: 10px; background: var(--ink); color: var(--on-ink); box-shadow: 0 4px 14px #0005; }
-.toast.error, .toast.sabotage, .toast.out { background: var(--accent); color: #fff; }
+.toast.error, .toast.sabotage, .toast.debt, .toast.out { background: var(--accent); color: #fff; }
 .toast.event { background: var(--event); color: #fff; }
 
 @media (min-width: 900px) {

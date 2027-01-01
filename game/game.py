@@ -66,6 +66,11 @@ class Action(Enum):
     TAX = auto()
     OUT = auto()
     LEAVE = auto()
+    # Saved games store these by number, so new ones go at the end.
+    DEBT = auto()
+    DEBT_SALE = auto()
+    MORTGAGE = auto()
+    REDEEM = auto()
 
 
 class LogEntry(NamedTuple):
@@ -82,8 +87,9 @@ class LogEntry(NamedTuple):
 class Game:
     """Runs turns and rounds. A user interface only needs to talk to this class.
 
-    A turn is: optionally ride, roll, move, any number of
-    buy/build/add_perk/sell and up to sabotages_left sabotages, end_turn.
+    A turn is: optionally ride, roll, move, optionally buy, end_turn. Any number of
+    build/add_perk/sell/redeem and up to sabotages_left sabotages fit in after the roll,
+    before or after the move.
     """
 
     TAX_INTERVAL = 4
@@ -111,6 +117,17 @@ class Game:
         if self.phase is not Phase.GAME_OVER:
             return None
         return next((p for p in self.players if not p.bankrupt), None)
+
+    @property
+    def tax_round(self) -> int:
+        """The round that ends with the next tax."""
+        return -(-self.round // self.TAX_INTERVAL) * self.TAX_INTERVAL
+
+    @property
+    def tax_per_property(self) -> int:
+        """What the next tax charges for each property. It rises every time."""
+        earlier_taxes = self.tax_round // self.TAX_INTERVAL - 1
+        return balance.TAX_PER_PROPERTY + balance.TAX_INCREASE * earlier_taxes
 
     @property
     def sabotage_reports(self) -> list[SabotageReport]:
@@ -227,7 +244,7 @@ class Game:
 
         A user interface must keep this secret; sabotage_reports holds what is public.
         """
-        self._require_phase(Phase.MANAGE)
+        self._require_phase(Phase.MOVE, Phase.MANAGE)
         if self.round < balance.SABOTAGE_FIRST_ROUND:
             raise IllegalAction(f"Sabotage starts in round {balance.SABOTAGE_FIRST_ROUND}")
         if not self.sabotages_left:
@@ -248,9 +265,20 @@ class Game:
     def sell(self, property_: Property) -> None:
         """Sell a property, with everything on it, to the bank."""
         self._require_own(property_)
+        if property_.mortgaged:
+            raise IllegalAction("The bank already paid for that property")
         self.current_player.credits += property_.resale_value
         property_.return_to_bank()
         self._record(Action.SELL, self.current_player, property_)
+
+    def redeem(self, property_: Property) -> None:
+        """Pay off a mortgage, so the property works again."""
+        self._require_own(property_)
+        if not property_.mortgaged:
+            raise IllegalAction("That property is not mortgaged")
+        self._spend(property_.redeem_cost)
+        property_.mortgaged = False
+        self._record(Action.REDEEM, self.current_player, property_)
 
     def end_turn(self) -> None:
         self._require_phase(Phase.MANAGE)
@@ -289,10 +317,10 @@ class Game:
                 )
         for property_ in self.board.squares.values():
             property_.finish_round()
-        if self.round % self.TAX_INTERVAL == 0:
+        if self.round == self.tax_round:
             self._record(Action.TAX)
             for player in active:
-                self._charge(player, self.economy.tax_for(player))
+                self._charge(player, self.economy.tax_for(player, self.tax_per_property))
                 player.has_higher_tax = False
         self.round += 1
 
@@ -346,11 +374,48 @@ class Game:
 
     def _charge(self, player: Player, amount: int) -> int:
         """Collect a mandatory payment and return what the player could pay."""
+        if amount > player.credits:
+            self._cover_debt(player, amount)
         paid = min(amount, player.credits)
         player.credits -= paid
         if paid < amount and not player.bankrupt:
             self._remove(player, Action.OUT)
         return paid
+
+    def _cover_debt(self, player: Player, debt: int) -> None:
+        """Sell the player's buildings, then mortgage properties, until they can pay."""
+        collateral = self.economy.collateral_for(player)
+        if player.credits + collateral < debt:
+            player.credits += collateral  # All of it goes to the debt, and they are out.
+            return
+        self._record(Action.DEBT, player, amount=debt)
+        owned = self.board.owned_by(player)
+        buildings = [(p.debt_sale_value(b), p, b) for p in owned for b in p.buildings]
+        while player.credits < debt and buildings:
+            value, property_, building = self._take_best(buildings, debt - player.credits)
+            property_.remove_building(building)
+            player.credits += value
+            self._record(
+                Action.DEBT_SALE, player, property_, value, detail=type(building).__name__
+            )
+        lands = [(p.mortgage_value, p) for p in owned if not p.mortgaged]
+        while player.credits < debt:
+            value, property_ = self._take_best(lands, debt - player.credits)
+            property_.mortgaged = True
+            player.credits += value
+            self._record(Action.MORTGAGE, player, property_, value)
+
+    @staticmethod
+    def _take_best(goods: list[tuple], needed: int) -> tuple:
+        """Remove and return the cheapest item that is enough, or else the most valuable."""
+        enough = [item for item in goods if item[0] >= needed]
+        best = (
+            min(enough, key=lambda item: item[0])
+            if enough
+            else max(goods, key=lambda item: item[0])
+        )
+        goods.remove(best)
+        return best
 
     def _remove(self, player: Player, reason: Action) -> None:
         player.bankrupt = True
@@ -379,11 +444,12 @@ class Game:
         if purchase is not None and player.vouchers[purchase]:
             player.vouchers[purchase] -= 1
 
-    def _require_phase(self, phase: Phase) -> None:
-        if self.phase is not phase:
-            raise IllegalAction(f"This needs phase {phase.name}, not {self.phase.name}")
+    def _require_phase(self, *phases: Phase) -> None:
+        if self.phase not in phases:
+            needed = " or ".join(phase.name for phase in phases)
+            raise IllegalAction(f"This needs phase {needed}, not {self.phase.name}")
 
     def _require_own(self, property_: Property) -> None:
-        self._require_phase(Phase.MANAGE)
+        self._require_phase(Phase.MOVE, Phase.MANAGE)
         if property_.owner is not self.current_player:
             raise IllegalAction("You do not own that property")

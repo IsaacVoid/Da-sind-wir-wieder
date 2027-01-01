@@ -164,7 +164,7 @@ class Room:
             game.buy()
         elif action == "end_turn":
             game.end_turn()
-        elif action in ("move", "ride", "build", "perk", "sabotage", "sell"):
+        elif action in ("move", "ride", "build", "perk", "sabotage", "sell", "redeem"):
             try:
                 position = Position(message["x"], message["y"])
                 property_ = game.board.property_at(position)
@@ -186,6 +186,8 @@ class Room:
                 game.add_perk(property_, perk)
             elif action == "sabotage":
                 game.sabotage(property_, kind)
+            elif action == "redeem":
+                game.redeem(property_)
             else:
                 game.sell(property_)
         else:

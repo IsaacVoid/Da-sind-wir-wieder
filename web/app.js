@@ -8,6 +8,7 @@ let view = null; // The latest view from the server.
 let socket = null;
 let clockOffset = 0; // Server time minus this device's time, in seconds.
 let selected = null; // Position of the open square, such as "3,4".
+let asking = null; // Position the player tapped to go to and has not confirmed yet.
 let lastLogId = null;
 let lastPositions = null; // Where each player stood in the view before.
 const trips = new Map(); // Seat number to the piece's journey on the board.
@@ -87,9 +88,11 @@ function connect(code) {
       connected = true;
       retryDelay = 500;
       clockOffset = message.now - Date.now() / 1000;
+      const firstView = !view;
       view = message.view;
       announceNews();
       planTrips();
+      planRoll(firstView);
       render();
     }
   };
@@ -125,7 +128,7 @@ function announceNews() {
   if (!log) return;
   if (lastLogId !== null) {
     for (const entry of log) {
-      if (entry.id > lastLogId && ["EVENT", "SABOTAGE", "OUT"].includes(entry.kind)) {
+      if (entry.id > lastLogId && ["EVENT", "SABOTAGE", "DEBT", "OUT"].includes(entry.kind)) {
         toast([newsIcon(entry), describe(entry)], `news ${entry.kind.toLowerCase()}`);
       }
     }
@@ -211,6 +214,51 @@ function showTrips() {
       piece.style.visibility = "";
     };
   }
+}
+
+// --- Rolling dice ----------------------------------------------------------
+
+const ROLL_MS = [900, 1150]; // The second die lands a little later.
+let lastRoll = null; // Whose dice were last on screen, and in which round.
+let rollStart = -Infinity;
+
+// The page that opens in the middle of a turn shows its dice at rest.
+function planRoll(firstView) {
+  const game = view.game;
+  if (!game || !["MOVE", "MANAGE"].includes(game.phase)) return;
+  const roll = `${game.round},${game.current_player}`;
+  if (roll !== lastRoll && !firstView) rollStart = performance.now();
+  lastRoll = roll;
+}
+
+// Like the pieces, dice drawn again halfway continue from where they were.
+function showRoll() {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  app.querySelectorAll(".dice > span").forEach((die, i) => {
+    const elapsed = performance.now() - rollStart;
+    if (elapsed >= ROLL_MS[i]) return;
+    const value = die.textContent;
+    const [a, b] = ["1", "2", "3"].filter((n) => n !== value);
+    // The sides in order: front, back, right, left, top, bottom.
+    const cube = el("span", { class: "cube" }, [value, value, a, a, b, b].map((n) => el("i", {}, n)));
+    die.classList.add("rolling");
+    die.replaceChildren(cube);
+    const turn = i ? -1 : 1;
+    const animation = cube.animate(
+      [
+        { transform: `translate(0, 0) scale(1) rotateX(${turn * 720}deg) rotateY(450deg)`, easing: "ease-out" },
+        { transform: `translate(${i ? 65 : 15}%, -20%) scale(1.3) rotateX(${turn * 330}deg) rotateY(200deg)`, offset: 0.45, easing: "ease-in" },
+        { transform: `translate(0, 0) scale(1) rotateX(${turn * 70}deg) rotateY(40deg)`, offset: 0.8, easing: "ease-out" },
+        { transform: "translate(0, 0) scale(1) rotateX(0deg) rotateY(0deg)" },
+      ],
+      { duration: ROLL_MS[i], fill: "both" },
+    );
+    animation.currentTime = elapsed;
+    animation.onfinish = () => {
+      die.classList.remove("rolling");
+      die.replaceChildren(value);
+    };
+  });
 }
 
 // --- Rules -----------------------------------------------------------------
@@ -305,6 +353,7 @@ function render() {
   updateClock();
   updateRulesTurn();
   showTrips();
+  showRoll();
 }
 
 function renderHome(code = "", typed = {}) {
@@ -488,6 +537,7 @@ function boardView() {
       place(square),
       text.tier(square.tier),
       square.owner !== null && `${text.owner}: ${game.players[square.owner].name}`,
+      square.mortgaged && text.mortgaged,
       ...square.buildings.map((b) => text.building[b]),
       ...here.map(([p]) => p.name),
     ].filter(Boolean).join(", ");
@@ -501,12 +551,14 @@ function boardView() {
           reachable.has(id) && "reachable",
           selected === id && "selected",
           square.disrupted_rounds && "disrupted",
+          square.mortgaged && "mortgaged",
         ].filter(Boolean).join(" "),
         "aria-label": label,
         "aria-pressed": String(selected === id),
         "data-focus": `square-${id}`,
         onclick: () => {
-          selected = selected === id ? null : id;
+          asking = reachable.has(id) && asking !== id ? id : null;
+          selected = selected === id && !asking ? null : id;
           render();
         },
       },
@@ -531,7 +583,7 @@ function statusCard() {
       el("a", { class: "button primary", href: location.pathname }, text.newRoom),
     );
   }
-  const dice = game.dice && game.phase !== "ROLL" && el("span", { class: "dice", "aria-label": game.dice.join(", ") }, game.dice.map((n) => el("span", {}, String(n))));
+  const dice = game.dice && game.phase !== "ROLL" && el("span", { class: "dice", role: "img", "aria-label": game.dice.join(", ") }, game.dice.map((n) => el("span", {}, String(n))));
   if (!game.your_turn) {
     return el(
       "div",
@@ -540,18 +592,60 @@ function statusCard() {
       me.out && el("p", { class: "hint" }, text.youAreOut),
     );
   }
+  const question = moveQuestion(dice);
+  if (question) return question;
   return el(
     "div",
     { class: "card status mine" },
     el("p", {}, el("strong", {}, text.yourTurn[game.phase]), dice),
     game.phase === "ROLL" && game.ride_destinations.length > 0 && el("p", { class: "hint" }, text.rideHint),
+    game.phase === "MOVE" && el("p", { class: "hint" }, text.moveHint),
     game.phase === "ROLL" && el("button", { class: "primary", onclick: () => send("roll"), "data-focus": "main" }, text.roll),
     game.phase === "MANAGE" && el("button", { class: "primary", onclick: () => send("end_turn"), "data-focus": "main" }, text.endTurn),
   );
 }
 
+// Asks before moving or riding to the tapped square, and says what landing there costs.
+function moveQuestion(dice) {
+  const game = view.game;
+  const has = (squares) => squares.some((position) => key(position) === asking);
+  const riding = has(game.ride_destinations);
+  if (!riding && !has(game.destinations)) {
+    asking = null;
+    return null;
+  }
+  const square = squareAt(asking.split(","));
+  const owner = square.owner === null ? null : game.players[square.owner].name;
+  const owed = owner === null || square.owner === game.you ? 0 : square.rent;
+  const broke = owed > game.private.credits;
+  const out = owed > game.private.credits + game.private.collateral;
+  return el(
+    "div",
+    { class: "card status mine", role: "group", "aria-labelledby": "question" },
+    el("p", {}, el("strong", { id: "question" }, (riding ? text.askRide : text.askMove)(place(square))), dice),
+    el("p", { class: "hint" },
+      owner === null ? text.landFree(square.price) : square.owner === game.you ? text.landYours : text.landRival(owner, owed)),
+    broke && el("p", { class: "warning" }, riding ? text.cannotRide : out ? text.cannotPay : text.debtAhead(game.private.credits)),
+    el("div", { class: "answers" },
+      el("button", {
+        onclick: () => {
+          asking = selected = null;
+          render();
+        },
+        "data-focus": "cancel",
+      }, text.cancel),
+      el("button", {
+        class: "primary",
+        disabled: riding && broke,
+        onclick: () => send(riding ? "ride" : "move", at(square)),
+        "data-focus": "confirm",
+      }, text.confirm),
+    ),
+  );
+}
+
 function privateCard() {
-  const { private: mine, rules, players, you, phase } = view.game;
+  const { private: mine, rules, players, you, phase, tax_per_property } = view.game;
   const chips = [
     ...Object.entries(mine.vouchers).map(([kind, count]) => [drawing("Voucher"), text.voucherOff(rules.voucher_percent, text.voucher[kind], count)]),
     ...Object.entries(mine.boosts).map(([type, rounds]) => [drawing("IncomeBoost"), text.boost(rules.boost_percent, text.type[type], rounds)]),
@@ -563,7 +657,7 @@ function privateCard() {
     facts([
       [text.credits, el("strong", { class: "credits" }, glyph("Credits"), String(mine.credits))],
       [text.income, signed(mine.income)],
-      [text.tax, mine.higher_tax ? [drawing("HigherTax"), `${signed(-mine.tax)} (${text.higher})`] : signed(-mine.tax)],
+      [text.tax(tax_per_property), mine.higher_tax ? [drawing("HigherTax"), `${signed(-mine.tax)} (${text.higher})`] : signed(-mine.tax)],
     ]),
     chips.length > 0 && el("ul", { class: "chips" }, chips.map((chip) => el("li", {}, chip))),
     !players[you].out && phase !== "GAME_OVER" &&
@@ -578,11 +672,10 @@ function squareCard(square) {
   const game = view.game;
   const { credits, sabotages_left, sabotage_cost } = game.private;
   const id = key(square.position);
-  const canManage = game.your_turn && game.phase === "MANAGE";
+  const canManage = game.your_turn && ["MOVE", "MANAGE"].includes(game.phase);
   const yours = square.owner === game.you;
   const free = square.owner === null;
   const standingHere = key(game.players[game.you].position) === id;
-  const fare = free || yours ? 0 : square.rent;
   const option = (focus, picture, name, effect, cost, onclick) =>
     el(
       "button",
@@ -596,17 +689,20 @@ function squareCard(square) {
     "div",
     { class: `card details ${square.type}` },
     el("h2", {}, icon(square.type), place(square), el("small", {}, text.tier(square.tier))),
-    game.destinations.some((d) => key(d) === id) &&
-      el("button", { class: "primary", onclick: () => send("move", at(square)), "data-focus": "main" }, text.move),
-    game.ride_destinations.some((d) => key(d) === id) &&
-      el("button", { class: "primary", disabled: fare > credits, onclick: () => send("ride", at(square)), "data-focus": "ride" }, text.ride(fare)),
-    canManage && free && standingHere &&
+    game.your_turn && game.phase === "MANAGE" && free && standingHere &&
       el("button", { class: "primary", disabled: square.price > credits, onclick: () => send("buy"), "data-focus": "buy" }, text.buy(square.price)),
     square.disrupted_rounds > 0 && el("p", { class: "warning news" }, glyph("Smoke"), text.disrupted(square.disrupted_rounds)),
+    square.mortgaged && el("p", { class: "warning" }, text.mortgagedNote),
+    square.redeem_cost && el("button", {
+      class: "primary",
+      disabled: !canManage || square.redeem_cost > credits,
+      onclick: () => send("redeem", at(square)),
+      "data-focus": "redeem",
+    }, text.redeem(square.redeem_cost)),
     facts([
       [text.owner, free ? text.nobody : game.players[square.owner].name],
       free && [text.price, String(square.price)],
-      [text.landIncome, `+${square.land_income}`],
+      [text.landIncome, `+${square.mortgaged ? 0 : square.land_income}`],
       !free && [square.type === "TransportTerminal" ? text.fare : text.rent, String(square.rent)],
       square.buildings.length > 0 && [
         text.buildings(square.buildings.length, game.rules.max_buildings),
@@ -635,7 +731,7 @@ function squareCard(square) {
         option(`perk-${p}`, glyph(PERK_ICON[p]), text.perk[p], text.perkEffect[p], cost, () => send("perk", { ...at(square), perk: p })),
       ),
     ],
-    yours && canManage && el("button", {
+    yours && canManage && !square.mortgaged && el("button", {
       class: "quiet",
       "data-focus": "sell",
       onclick: () => confirm(text.confirmSell(square.resale_value)) && send("sell", at(square)),

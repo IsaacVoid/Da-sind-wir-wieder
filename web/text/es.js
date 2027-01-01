@@ -57,8 +57,20 @@ const text = {
 
   roll: "Tirar los dados",
   rideHint: "Estás en una terminal. Antes de tirar, puedes tocar otra para viajar hasta ella.",
-  move: "Mover aquí",
-  ride: (fare) => (fare ? `Viajar aquí por ${fare}` : "Viajar aquí gratis"),
+  askMove: (where) => `¿Mover a ${where}?`,
+  askRide: (where) => `¿Viajar a ${where}?`,
+  landFree: (price) => `No tiene dueño. Puedes comprarla por ${price}.`,
+  landYours: "Es tuya. No pagas nada.",
+  landRival: (owner, amount) => (amount ? `Le pagarás ${amount} a ${owner}.` : `Es de ${owner}, pero no pagas nada.`),
+  cannotPay: "Todo lo que tienes no alcanza para pagar eso. Si te mueves ahí, quedas fuera del juego.",
+  debtAhead: (credits) => `Solo tienes ${credits}. El banco venderá construcciones, e hipotecará propiedades si hace falta, para pagar el resto.`,
+  mortgaged: "Hipotecada",
+  mortgagedNote: "Hipotecada: no genera ingresos, no cobra nada y no paga impuestos.",
+  redeem: (cost) => `Pagar la hipoteca por ${cost}`,
+  cannotRide: "No puedes pagar ese pasaje.",
+  confirm: "Confirmar",
+  cancel: "Cancelar",
+  moveHint: "Antes de moverte, también puedes construir, mejorar, vender o sabotear. Toca una propiedad para hacerlo.",
   endTurn: "Terminar turno",
   buy: (price) => `Comprar por ${price}`,
   sell: (value) => `Vender por ${value}`,
@@ -66,7 +78,7 @@ const text = {
 
   credits: "Créditos",
   income: "Ingresos por ronda",
-  tax: "Próximo impuesto",
+  tax: (each) => `Próximo impuesto (${each} por propiedad)`,
   higher: "subió por un evento",
   onlyYou: "Solo tú puedes ver esto",
   voucher: { PROPERTY: "propiedad", BUILDING: "construcción", PERK: "mejora", SABOTAGE: "sabotaje" },
@@ -145,6 +157,10 @@ const text = {
     SELL: (e) => `${e.who} vendió ${e.where}`,
     INCOME: () => "Todos cobraron sus ingresos",
     TAX: () => "Todos pagaron impuestos",
+    DEBT: (e) => `${e.who} tiene una deuda: debe ${e.amount} y no puede pagarla en efectivo`,
+    DEBT_SALE: (e) => `El banco vendió por ${e.amount} una construcción de ${e.who} en ${e.where}: ${text.building[e.detail]}`,
+    MORTGAGE: (e) => `El banco hipotecó por ${e.amount} una propiedad de ${e.who}: ${e.where}`,
+    REDEEM: (e) => `${e.who} pagó la hipoteca de ${e.where}`,
     OUT: (e) => `${e.who} no pudo pagar y quedó fuera`,
     LEAVE: (e) => `${e.who} salió de la partida`,
     SABOTAGE: (e) =>
@@ -177,7 +193,7 @@ const text = {
       {
         title: "Objetivo",
         parts: [
-          `Todos empiezan en el centro del tablero con ${r.starting_credits} créditos. Compra propiedades, construye en ellas y haz que tus rivales se queden sin dinero. Quien no puede pagar una deuda queda fuera. Gana el último en pie.`,
+          `Todos empiezan en el centro del tablero con ${r.starting_credits} créditos. Compra propiedades, construye en ellas y haz que tus rivales se queden sin dinero. Quien no puede cubrir una deuda con todo lo que tiene queda fuera. Gana el último en pie.`,
         ],
       },
       {
@@ -187,7 +203,8 @@ const text = {
             "Tira dos dados de 3 caras.",
             "Usa un dado para cada dirección, o suma los dos en una sola. Con un 2 y un 3 puedes moverte 2 hacia arriba y 3 a la izquierda, o 5 hacia un lado.",
             "Si la casilla es de un rival, pagas su renta o su pasaje.",
-            "Compra la casilla en la que estás, si no tiene dueño. También puedes construir, mejorar o vender cualquiera de tus propiedades, y sabotear a tus rivales.",
+            "Compra la casilla en la que estás, si no tiene dueño.",
+            "Después de tirar, antes o después de moverte, puedes construir, mejorar o vender cualquiera de tus propiedades, y sabotear a tus rivales.",
             `Termina tu turno. Tienes ${r.turn_seconds} segundos para todo. Después, el juego lo termina por ti, y si pierdes ${r.max_missed_turns} turnos seguidos quedas fuera.`,
           ],
         ],
@@ -196,7 +213,21 @@ const text = {
         title: "Ingresos e impuestos",
         parts: [
           "Una ronda termina cuando todos jugaron su turno. Entonces cada propiedad le paga a su dueño.",
-          `Cada ${r.tax_interval} rondas, después de cobrar tus ingresos, pagas ${r.tax_per_property} créditos de impuestos por cada propiedad que tengas.`,
+          `Cada ${r.tax_interval} rondas, después de cobrar tus ingresos, pagas impuestos por cada propiedad que tengas.`,
+          `El primer impuesto es de ${r.tax_per_property} créditos por propiedad, y cada impuesto siguiente suma ${r.tax_increase} más: ${[0, 1, 2, 3].map((n) => r.tax_per_property + n * r.tax_increase).join(", ")}, etc. Tener muchas propiedades sale caro en una partida larga.`,
+        ],
+      },
+      {
+        title: "Deudas",
+        parts: [
+          "Si no puedes pagar tus impuestos, una renta, un pasaje, las reparaciones de un sabotaje o una multa, el banco cubre tu deuda con lo que tienes:",
+          [
+            `Primero vende tus construcciones, por el ${r.debt_sale_percent}% de lo que cuestan en ese terreno.`,
+            `Si no alcanza, hipoteca tus propiedades, por el ${r.mortgage_percent}% de su precio.`,
+            "Solo toma lo que la deuda necesita, y te quedas con el cambio.",
+          ],
+          `Una propiedad hipotecada sigue siendo tuya, pero no genera ingresos, no cobra nada, no paga impuestos, y no puedes construir en ella ni venderla. En tu turno puedes pagar la hipoteca, más ${r.mortgage_interest_percent}% de interés.`,
+          "Si todo lo que tienes no alcanza, quedas fuera del juego.",
         ],
       },
       {

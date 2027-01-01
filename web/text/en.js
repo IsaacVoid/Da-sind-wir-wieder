@@ -55,8 +55,20 @@ const text = {
 
   roll: "Roll dice",
   rideHint: "You are on a terminal. Before rolling, you can tap another one to ride there.",
-  move: "Move here",
-  ride: (fare) => (fare ? `Ride here for ${fare}` : "Ride here for free"),
+  askMove: (where) => `Move to ${where}?`,
+  askRide: (where) => `Ride to ${where}?`,
+  landFree: (price) => `Nobody owns it. You can buy it for ${price}.`,
+  landYours: "It is yours. You pay nothing.",
+  landRival: (owner, amount) => (amount ? `You will pay ${amount} to ${owner}.` : `It belongs to ${owner}, but you pay nothing.`),
+  cannotPay: "All you own is not enough to pay that. Moving there puts you out of the game.",
+  debtAhead: (credits) => `You only have ${credits}. The bank will sell buildings, and mortgage properties if needed, to pay the rest.`,
+  mortgaged: "Mortgaged",
+  mortgagedNote: "Mortgaged: it earns nothing, charges nothing and pays no tax.",
+  redeem: (cost) => `Pay off the mortgage for ${cost}`,
+  cannotRide: "You cannot pay that fare.",
+  confirm: "Confirm",
+  cancel: "Cancel",
+  moveHint: "Before moving, you can also build, upgrade, sell or sabotage. Tap a property to do it.",
   endTurn: "End turn",
   buy: (price) => `Buy for ${price}`,
   sell: (value) => `Sell for ${value}`,
@@ -64,7 +76,7 @@ const text = {
 
   credits: "Credits",
   income: "Income per round",
-  tax: "Next tax",
+  tax: (each) => `Next tax (${each} per property)`,
   higher: "raised by an event",
   onlyYou: "Only you can see this",
   voucher: { PROPERTY: "property", BUILDING: "building", PERK: "perk", SABOTAGE: "sabotage" },
@@ -143,6 +155,10 @@ const text = {
     SELL: (e) => `${e.who} sold ${e.where}`,
     INCOME: () => "Everyone collected income",
     TAX: () => "Everyone paid tax",
+    DEBT: (e) => `${e.who} is in debt: owes ${e.amount} and cannot pay in cash`,
+    DEBT_SALE: (e) => `The bank sold ${e.who}'s ${text.building[e.detail].toLowerCase()} on ${e.where} for ${e.amount}`,
+    MORTGAGE: (e) => `The bank mortgaged ${e.who}'s ${e.where} for ${e.amount}`,
+    REDEEM: (e) => `${e.who} paid off the mortgage on ${e.where}`,
     OUT: (e) => `${e.who} could not pay and is out`,
     LEAVE: (e) => `${e.who} left the game`,
     SABOTAGE: (e) =>
@@ -177,7 +193,7 @@ const text = {
       {
         title: "Goal",
         parts: [
-          `Everyone starts in the middle of the board with ${r.starting_credits} credits. Buy properties, build on them, and make your rivals run out of money. A player who cannot pay a debt is out. The last one left wins.`,
+          `Everyone starts in the middle of the board with ${r.starting_credits} credits. Buy properties, build on them, and make your rivals run out of money. A player whose goods cannot cover a debt is out. The last one left wins.`,
         ],
       },
       {
@@ -187,7 +203,8 @@ const text = {
             "Roll two dice with 3 sides each.",
             "Use one die for each direction, or add both in one direction. With a 2 and a 3 you can move 2 up and 3 left, or 5 to one side.",
             "If the square belongs to a rival, you pay its rent or fare.",
-            "Buy the square you are on, if nobody owns it. You can also build on, upgrade or sell any property you own, and sabotage rivals.",
+            "Buy the square you are on, if nobody owns it.",
+            "After rolling, before or after you move, you can build on, upgrade or sell any property you own, and sabotage rivals.",
             `End your turn. You have ${r.turn_seconds} seconds for all of it. After that the game finishes your turn for you, and after ${r.max_missed_turns} missed turns in a row you are out.`,
           ],
         ],
@@ -196,7 +213,21 @@ const text = {
         title: "Income and tax",
         parts: [
           "A round ends when everyone has played. Then each property pays its owner.",
-          `Every ${r.tax_interval} rounds, after collecting income, you pay ${r.tax_per_property} credits of tax for each property you own.`,
+          `Every ${r.tax_interval} rounds, after collecting income, you pay tax for each property you own.`,
+          `The first tax is ${r.tax_per_property} credits per property, and each later tax adds ${r.tax_increase} more: ${[0, 1, 2, 3].map((n) => r.tax_per_property + n * r.tax_increase).join(", ")} and so on. Owning a lot gets expensive in a long game.`,
+        ],
+      },
+      {
+        title: "Debt",
+        parts: [
+          "If you cannot pay your tax, a rent, a fare, repairs after a sabotage or a fine, the bank covers your debt with what you own:",
+          [
+            `First it sells your buildings, for ${r.debt_sale_percent}% of what they cost on that land.`,
+            `If that is not enough, it mortgages your properties, for ${r.mortgage_percent}% of their price.`,
+            "It takes only what the debt needs, and you keep any change.",
+          ],
+          `A mortgaged property is still yours, but it earns nothing, charges nothing, pays no tax and cannot be built on or sold. On your turn you can pay off the mortgage, plus ${r.mortgage_interest_percent}% interest.`,
+          "If everything you own is not enough, you are out of the game.",
         ],
       },
       {
