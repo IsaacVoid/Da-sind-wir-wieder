@@ -25,8 +25,9 @@ class Phase(Enum):
 
 
 class Sabotage(Enum):
+    # Saved games store these by their text, so it must not change.
     DISRUPTION = "Cut what the buildings on a property earn"
-    DAMAGE = "Make the owner pay for repairs, and cut what the buildings earn meanwhile"
+    DAMAGE = "Make the owner pay for repairs"
 
 
 @dataclass
