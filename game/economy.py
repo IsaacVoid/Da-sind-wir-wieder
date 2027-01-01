@@ -33,7 +33,7 @@ class Economy:
     def income_for(self, player: Player) -> int:
         properties = self.board.owned_by(player)
         boost = self.store_boost_percent(self._count(Factory, properties))
-        income = 0
+        income = balance.ROUND_INCOME
         for property_ in properties:
             event_boost = (
                 balance.EVENT_BOOST_PERCENT if player.boosted_rounds[type(property_)] else 0
@@ -41,9 +41,9 @@ class Economy:
             income += change_by_percent(property_.income(boost), event_boost)
         return income
 
-    def tax_for(self, player: Player, per_property: int) -> int:
+    def tax_for(self, player: Player) -> int:
         properties = self.board.owned_by(player)
-        tax = per_property * sum(not p.mortgaged for p in properties)
+        tax = sum(p.value for p in properties if not p.mortgaged) * balance.TAX_PERCENT // 100
         for _ in range(self._count(AdministrativeBuilding, properties)):
             tax = change_by_percent(tax, self.ADMINISTRATIVE_TAX_CHANGE)
         if player.has_higher_tax:

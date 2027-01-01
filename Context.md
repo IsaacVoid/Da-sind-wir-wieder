@@ -32,9 +32,9 @@ After the roll, before or after they move, the player can also improve or sell a
 
 ## 3. Round
 
-A round ends when every player has taken a turn. Each property then pays its owner credits, based on its tier, buildings, and perks.
+A round ends when every player has taken a turn. The bank then pays every player 100 credits, whether or not they own anything. Each property also pays its owner credits, based on its tier, buildings, and perks.
 
-Every 4 rounds, each player pays the bank a tax for each property they own. The first tax is 25 credits per property, and each later tax adds 25 more: 25, 50, 75, 100, and so on. The rising tax is what brings a long game to an end.
+Every 4 rounds, each player pays the bank a tax of 15% of the value of each property they own. The value is the price of the land plus what its buildings cost there, before discounts. Perks do not count.
 
 A player who cannot pay rent, a fare, tax, repairs after a sabotage, or a fine goes into debt. The last player left wins.
 
@@ -175,4 +175,4 @@ The code needs an answer to each of these to run, so it uses the assumption in t
 
 ### Numbers
 
-These values are placeholders and live in `game/balance.py`: starting credits, number of tiers, income per tier, the first tax and its increase, resale percentage, building limit per property, the mortgage percentage and its interest, and the cost, rent, and income of each building and perk. Sabotage adds its first round, its cost and increase, the fine, the chances of being caught, how long a disruption lasts, and the share paid for repairs. Random events add their chances and the size of each effect; how often each one is drawn is in `game/events.py`.
+These values are placeholders and live in `game/balance.py`: starting credits, the income every player gets each round, number of tiers, income per tier, the tax percentage, resale percentage, building limit per property, the mortgage percentage and its interest, and the cost, rent, and income of each building and perk. Sabotage adds its first round, its cost and increase, the fine, the chances of being caught, how long a disruption lasts, and the share paid for repairs. Random events add their chances and the size of each effect; how often each one is drawn is in `game/events.py`.

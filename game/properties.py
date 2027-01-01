@@ -62,8 +62,13 @@ class Property(ABC):
         return self.prices[self.tier]
 
     @property
+    def value(self) -> int:
+        """Price of the land plus its buildings. Perks add nothing."""
+        return self.price + self.buildings_value
+
+    @property
     def resale_value(self) -> int:
-        return (self.price + self.buildings_value) * balance.RESALE_PERCENT // 100
+        return self.value * balance.RESALE_PERCENT // 100
 
     @property
     def buildings_value(self) -> int:

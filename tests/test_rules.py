@@ -29,8 +29,13 @@ from game.properties import (
 
 
 def setUpModule():
-    """Keep random events out of the tests that are not about them."""
-    for name, value in (("PERSONAL_EVENT_PERCENT", 0), ("GLOBAL_EVENT_ROLLS", (10**9, 10**9))):
+    """Keep random events and the fixed income out of most tests, and fix the tax they expect."""
+    for name, value in (
+        ("PERSONAL_EVENT_PERCENT", 0),
+        ("GLOBAL_EVENT_ROLLS", (10**9, 10**9)),
+        ("ROUND_INCOME", 0),
+        ("TAX_PERCENT", 10),
+    ):
         patcher = patch.object(balance, name, value)
         patcher.start()
         unittest.addModuleCleanup(patcher.stop)
@@ -98,11 +103,12 @@ class EconomyTest(unittest.TestCase):
             game.board.property_at(Position(x, 0)).owner = ana
             game.board.property_at(Position(x, 1)).owner = ben
         office = game.board.property_at(Position(0, 0))
+        # Two squares are worth 100 each, and the office costs 200 on this land.
         office.buildings.append(AdministrativeBuilding())
-        self.assertEqual(game.economy.tax_for(ana, 100), 180)
-        self.assertEqual(game.economy.tax_for(ben, 100), 200)
+        self.assertEqual(game.economy.tax_for(ana), 36)
+        self.assertEqual(game.economy.tax_for(ben), 20)
         office.buildings.append(AdministrativeBuilding())
-        self.assertEqual(game.economy.tax_for(ana, 100), 162)
+        self.assertEqual(game.economy.tax_for(ana), 48)
 
     def test_factories_boost_only_stores_of_the_same_owner(self):
         game = Game(["Ana", "Ben"], Random(1), residential_board())
@@ -142,17 +148,28 @@ class GameTest(unittest.TestCase):
         self.assertEqual(self.ana.credits, before[0] + House.rent)
         self.assertEqual(self.ben.credits, before[1] - House.rent)
 
-    def test_income_arrives_each_round_and_a_rising_tax_every_fourth(self):
+    def test_income_arrives_each_round_and_tax_every_fourth(self):
         self.game.board.property_at(Position(0, 0)).owner = self.ana
         gains = []
-        for _ in range(13):
-            before = self.ana.credits
+        with patch.dict(Residential.prices, {1: 400}):
+            for _ in range(9):
+                before = self.ana.credits
+                for _ in range(2):
+                    self.take_turn()
+                    self.game.end_turn()
+                gains.append(self.ana.credits - before)
+        # Income is 10, and the tax on land worth 400 is 40.
+        self.assertEqual(gains, [10, 10, 10, -30, 10, 10, 10, -30, 10])
+
+    def test_every_player_earns_the_round_income_with_or_without_properties(self):
+        self.game.board.property_at(Position(0, 0)).owner = self.ana
+        before = self.ana.credits, self.ben.credits
+        with patch.object(balance, "ROUND_INCOME", 100):
             for _ in range(2):
                 self.take_turn()
                 self.game.end_turn()
-            gains.append(self.ana.credits - before)
-        # Income is 10. The tax is 25, then 50, then 75.
-        self.assertEqual(gains, [10, 10, 10, -15, 10, 10, 10, -40, 10, 10, 10, -65, 10])
+        self.assertEqual(self.ana.credits - before[0], 110)
+        self.assertEqual(self.ben.credits - before[1], 100)
 
     def test_player_who_cannot_pay_rent_loses(self):
         home_board = self.game.board.squares.values()
@@ -333,8 +350,8 @@ class DebtTest(unittest.TestCase):
         with patch.dict(balance.PROPERTY_INCOME, {1: 0}):
             self.finish_round()
             self.assertTrue(land.mortgaged)
-            self.assertEqual(self.ana.credits, 50 - balance.TAX_PER_PROPERTY)
-            self.assertEqual(self.game.economy.tax_for(self.ana, 100), 0)
+            self.assertEqual(self.ana.credits, 40)
+            self.assertEqual(self.game.economy.tax_for(self.ana), 0)
         self.assertEqual(self.game.economy.collateral_for(self.ana), 0)
 
     def finish_round(self):
@@ -679,8 +696,8 @@ class EventTest(unittest.TestCase):
             before = self.ana.credits
             self.finish_round()
             gains.append(self.ana.credits - before)
-        # Income is 10. The first tax is 25, or 37 when it is 50% higher. The second is 50.
-        self.assertEqual(gains, [10, 10 - 37, 10 - 50])
+        # Income is 10. The tax is 10% of 100, or 15 when it is 50% higher.
+        self.assertEqual(gains, [10, 10 - 15, 10 - 10])
 
     def test_repairs_cover_one_several_or_all_built_properties(self):
         properties = [self.own(self.ana, x, buildings=4) for x in range(5)]

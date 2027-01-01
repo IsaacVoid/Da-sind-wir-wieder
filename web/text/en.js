@@ -76,7 +76,7 @@ const text = {
 
   credits: "Credits",
   income: "Income per round",
-  tax: (each) => `Next tax (${each} per property)`,
+  tax: (percent) => `Next tax (${percent}% of value)`,
   higher: "raised by an event",
   onlyYou: "Only you can see this",
   voucher: { PROPERTY: "property", BUILDING: "building", PERK: "perk", SABOTAGE: "sabotage" },
@@ -212,9 +212,9 @@ const text = {
       {
         title: "Income and tax",
         parts: [
-          "A round ends when everyone has played. Then each property pays its owner.",
+          `A round ends when everyone has played. Then the bank pays every player ${r.round_income} credits, and each property pays its owner.`,
           `Every ${r.tax_interval} rounds, after collecting income, you pay tax for each property you own.`,
-          `The first tax is ${r.tax_per_property} credits per property, and each later tax adds ${r.tax_increase} more: ${[0, 1, 2, 3].map((n) => r.tax_per_property + n * r.tax_increase).join(", ")} and so on. Owning a lot gets expensive in a long game.`,
+          `The tax is ${r.property_tax_percent}% of what your properties are worth: the price of the land plus what its buildings cost there. Upgrades do not count.`,
         ],
       },
       {

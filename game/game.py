@@ -124,12 +124,6 @@ class Game:
         return -(-self.round // self.TAX_INTERVAL) * self.TAX_INTERVAL
 
     @property
-    def tax_per_property(self) -> int:
-        """What the next tax charges for each property. It rises every time."""
-        earlier_taxes = self.tax_round // self.TAX_INTERVAL - 1
-        return balance.TAX_PER_PROPERTY + balance.TAX_INCREASE * earlier_taxes
-
-    @property
     def sabotage_reports(self) -> list[SabotageReport]:
         return [entry for entry in self.log if isinstance(entry, SabotageReport)]
 
@@ -320,7 +314,7 @@ class Game:
         if self.round == self.tax_round:
             self._record(Action.TAX)
             for player in active:
-                self._charge(player, self.economy.tax_for(player, self.tax_per_property))
+                self._charge(player, self.economy.tax_for(player))
                 player.has_higher_tax = False
         self.round += 1
 

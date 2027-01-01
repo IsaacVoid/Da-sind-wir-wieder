@@ -78,7 +78,7 @@ const text = {
 
   credits: "Créditos",
   income: "Ingresos por ronda",
-  tax: (each) => `Próximo impuesto (${each} por propiedad)`,
+  tax: (percent) => `Próximo impuesto (${percent}% del valor)`,
   higher: "subió por un evento",
   onlyYou: "Solo tú puedes ver esto",
   voucher: { PROPERTY: "propiedad", BUILDING: "construcción", PERK: "mejora", SABOTAGE: "sabotaje" },
@@ -212,9 +212,9 @@ const text = {
       {
         title: "Ingresos e impuestos",
         parts: [
-          "Una ronda termina cuando todos jugaron su turno. Entonces cada propiedad le paga a su dueño.",
+          `Una ronda termina cuando todos jugaron su turno. Entonces el banco le paga ${r.round_income} créditos a cada jugador, y cada propiedad le paga a su dueño.`,
           `Cada ${r.tax_interval} rondas, después de cobrar tus ingresos, pagas impuestos por cada propiedad que tengas.`,
-          `El primer impuesto es de ${r.tax_per_property} créditos por propiedad, y cada impuesto siguiente suma ${r.tax_increase} más: ${[0, 1, 2, 3].map((n) => r.tax_per_property + n * r.tax_increase).join(", ")}, etc. Tener muchas propiedades sale caro en una partida larga.`,
+          `El impuesto es el ${r.property_tax_percent}% de lo que valen tus propiedades: el precio del terreno más lo que cuestan ahí sus construcciones. Las mejoras no cuentan.`,
         ],
       },
       {

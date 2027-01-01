@@ -645,7 +645,7 @@ function moveQuestion(dice) {
 }
 
 function privateCard() {
-  const { private: mine, rules, players, you, phase, tax_per_property } = view.game;
+  const { private: mine, rules, players, you, phase } = view.game;
   const chips = [
     ...Object.entries(mine.vouchers).map(([kind, count]) => [drawing("Voucher"), text.voucherOff(rules.voucher_percent, text.voucher[kind], count)]),
     ...Object.entries(mine.boosts).map(([type, rounds]) => [drawing("IncomeBoost"), text.boost(rules.boost_percent, text.type[type], rounds)]),
@@ -657,7 +657,7 @@ function privateCard() {
     facts([
       [text.credits, el("strong", { class: "credits" }, glyph("Credits"), String(mine.credits))],
       [text.income, signed(mine.income)],
-      [text.tax(tax_per_property), mine.higher_tax ? [drawing("HigherTax"), `${signed(-mine.tax)} (${text.higher})`] : signed(-mine.tax)],
+      [text.tax(rules.property_tax_percent), mine.higher_tax ? [drawing("HigherTax"), `${signed(-mine.tax)} (${text.higher})`] : signed(-mine.tax)],
     ]),
     chips.length > 0 && el("ul", { class: "chips" }, chips.map((chip) => el("li", {}, chip))),
     !players[you].out && phase !== "GAME_OVER" &&

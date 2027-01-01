@@ -17,8 +17,8 @@ def public_rules() -> dict:
     return {
         "starting_credits": balance.STARTING_CREDITS,
         "tax_interval": Game.TAX_INTERVAL,
-        "tax_per_property": balance.TAX_PER_PROPERTY,
-        "tax_increase": balance.TAX_INCREASE,
+        "property_tax_percent": balance.TAX_PERCENT,
+        "round_income": balance.ROUND_INCOME,
         "land_income": list(balance.PROPERTY_INCOME.values()),
         "resale_percent": balance.RESALE_PERCENT,
         "debt_sale_percent": Property.DEBT_SALE_PERCENT,
@@ -77,7 +77,6 @@ def view_for(game: Game, viewer: Player) -> dict:
     return {
         "round": game.round,
         "tax_round": game.tax_round,
-        "tax_per_property": game.tax_per_property,
         "phase": game.phase.name,
         "dice": game.dice,
         "current_player": game.players.index(game.current_player),
@@ -108,7 +107,7 @@ def _private(game: Game, viewer: Player, your_turn: bool) -> dict:
         "credits": viewer.credits,
         "collateral": game.economy.collateral_for(viewer),
         "income": game.economy.income_for(viewer),
-        "tax": game.economy.tax_for(viewer, game.tax_per_property),
+        "tax": game.economy.tax_for(viewer),
         "higher_tax": viewer.has_higher_tax,
         "vouchers": {p.name: count for p, count in viewer.vouchers.items() if count},
         "boosts": {t.__name__: rounds for t, rounds in viewer.boosted_rounds.items() if rounds},

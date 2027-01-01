@@ -5,11 +5,12 @@ Numbers that Context.md does define live next to the rule that uses them.
 
 STARTING_CREDITS = 1500
 
+ROUND_INCOME = 100  # For every player, with or without properties.
+
 # Indexed by tier.
 PROPERTY_INCOME = {1: 10, 2: 20, 3: 30}
 
-TAX_PER_PROPERTY = 25  # At the first tax.
-TAX_INCREASE = 25  # Added at each later tax.
+TAX_PERCENT = 15  # Of the value of each property.
 RESALE_PERCENT = 50
 MAX_BUILDINGS_PER_PROPERTY = 4
 MORTGAGE_PERCENT = 50  # Of the property's price.
