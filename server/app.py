@@ -7,7 +7,7 @@ import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Response, WebSocket, WebSocketDisconnect
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -19,6 +19,19 @@ from server.storage import RoomStore
 MAX_ROOMS = 500
 ROOM_LIFETIME_SECONDS = 24 * 60 * 60
 WEB = Path(__file__).parent.parent / "web"
+
+
+class WebFiles(StaticFiles):
+    """The page's files. Browsers must ask whether their copy is still the latest.
+
+    Otherwise each browser guesses how long to keep a file, and keeps showing the old
+    game for hours after an update.
+    """
+
+    def file_response(self, *args, **kwargs) -> Response:
+        response = super().file_response(*args, **kwargs)
+        response.headers["cache-control"] = "no-cache"
+        return response
 
 
 class Connection:
@@ -210,7 +223,7 @@ def create_app(database: Path) -> FastAPI:
                 del hub.connections[room.code]
             hub.notify(room)
 
-    app.mount("/", StaticFiles(directory=WEB, html=True))
+    app.mount("/", WebFiles(directory=WEB, html=True))
     return app
 
 

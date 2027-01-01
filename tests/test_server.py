@@ -149,6 +149,15 @@ class ServerTest(unittest.TestCase):
                 return message["view"]
         self.fail("The expected view never arrived")
 
+    def test_browsers_check_for_a_new_version_of_every_file(self):
+        with self.client() as client:
+            for path in ("/", "/app.js", "/icons/Hat.svg"):
+                first = client.get(path)
+                again = client.get(path, headers={"if-none-match": first.headers["etag"]})
+                self.assertEqual((first.status_code, again.status_code), (200, 304))
+                for response in (first, again):
+                    self.assertEqual(response.headers["cache-control"], "no-cache")
+
     def test_players_share_a_game_that_survives_a_restart(self):
         with self.client() as client:
             code, tokens = self.create_and_join(client, "Ana", "Ben")
