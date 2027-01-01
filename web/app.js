@@ -90,8 +90,8 @@ function connect(code) {
       clockOffset = message.now - Date.now() / 1000;
       const firstView = !view;
       view = message.view;
-      announceNews();
       planTrips();
+      announceNews();
       planRoll(firstView);
       render();
     }
@@ -132,6 +132,9 @@ function announceNews() {
         toast([newsIcon(entry), describe(entry)], `news ${entry.kind.toLowerCase()}`);
       }
     }
+    // Only the newest, so that a phone waking up does not replay every payment it missed.
+    const payment = log.findLast(({ id, kind, amount }) => id > lastLogId && ["RENT", "RIDE"].includes(kind) && amount > 0);
+    if (payment) setTimeout(showPayment, trips.get(payment.player)?.duration ?? 0, payment);
   }
   lastLogId = log.at(-1)?.id ?? -1;
 }
@@ -214,6 +217,42 @@ function showTrips() {
       piece.style.visibility = "";
     };
   }
+}
+
+// --- Payments --------------------------------------------------------------
+
+const PAYMENT_MS = 1000;
+
+// A coin flies to the owner's name once the piece has arrived. It starts at your credits
+// when you pay, and at the payer's name when a rival does. It lives outside the page that
+// each render replaces.
+function showPayment({ player, position }) {
+  const owner = view?.game && squareAt(position).owner;
+  if (owner == null || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const name = (seat) => app.querySelector(`.players li:nth-child(${seat + 1}) .token`);
+  const from = player === view.game.you ? app.querySelector(".credits .glyph") : name(player);
+  const to = name(owner);
+  if (!from || !to) return;
+  // On a phone the credits can be off screen, so the coin comes in from that edge.
+  const inside = (value, size) => Math.min(Math.max(value, 16), size - 16);
+  const [a, b] = [from, to].map((node) => {
+    const { left, top, width, height } = node.getBoundingClientRect();
+    return { x: inside(left + width / 2, innerWidth), y: inside(top + height / 2, innerHeight) };
+  });
+  const coin = el("span", { class: "coin", "aria-hidden": "true" }, glyph("Credits"));
+  const frame = ({ x, y }, scale, more) => ({ transform: `translate(${x}px, ${y}px) translate(-50%, -50%) scale(${scale})`, ...more });
+  document.body.append(coin);
+  coin.animate(
+    [
+      frame(a, 0.6, { opacity: 0, easing: "ease-out" }),
+      frame(a, 1.2, { opacity: 1, offset: 0.15, easing: "ease-in" }),
+      // It dips on the way, so it also shows between two names on the same line.
+      frame({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 + 30 }, 1.4, { offset: 0.5, easing: "ease-out" }),
+      frame(b, 1, { opacity: 1, offset: 0.88 }),
+      frame(b, 0.4, { opacity: 0 }),
+    ],
+    { duration: PAYMENT_MS, fill: "both" },
+  ).onfinish = () => coin.remove();
 }
 
 // --- Rolling dice ----------------------------------------------------------

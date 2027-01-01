@@ -271,6 +271,9 @@ dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 .log .sabotage, .log .debt, .log .out { color: var(--accent-text); font-weight: 600; }
 .log .event { color: var(--Administrative); font-weight: 600; }
 
+.coin { position: fixed; z-index: 9; top: 0; left: 0; display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; background: #ffd166; color: #5a3b00; box-shadow: 0 2px 8px #0008; pointer-events: none; }
+.coin .glyph { width: 1.6rem; height: 1.6rem; }
+
 #toasts { position: fixed; z-index: 10; bottom: .8rem; left: 50%; width: min(92vw, 420px); transform: translateX(-50%); display: grid; gap: .4rem; pointer-events: none; }
 .toast.news { align-items: center; }
 .toast { padding: .7rem 1rem; border-radius: 10px; background: var(--ink); color: var(--on-ink); box-shadow: 0 4px 14px #0005; }
