@@ -354,6 +354,14 @@ const table = (head, rows) =>
 const landName = (type) => el("span", { class: `land ${type}` }, icon(type), el("span", {}, text.type[type]));
 
 const rulesTable = {
+  residentialRents: ({ residential_rents }) =>
+    table(
+      ["", ...[1, 2, 3].map((n) => el("span", { role: "img", "aria-label": text.tier(n) }, "•".repeat(n)))],
+      residential_rents.map((rents, houses) => [
+        el("span", { class: "news" }, houses === 5 ? [drawing("Hotel"), text.building.Hotel] : text.handbook.houses(houses)),
+        ...rents,
+      ]),
+    ),
   prices: ({ land }) =>
     table(
       ["", text.handbook.squares, ...[1, 2, 3].map((n) => el("span", { role: "img", "aria-label": text.tier(n) }, "•".repeat(n)))],
@@ -363,7 +371,7 @@ const rulesTable = {
     const types = Object.keys(land).filter((type) => Object.keys(land[type].build_costs).length);
     return el("div", { class: "icon-heads" }, table(
       ["", ...types.map(landName)],
-      Object.keys(buildings).map((b) => [el("span", { class: "news" }, drawing(b), text.building[b]), ...types.map((type) => land[type].build_costs[b])]),
+      Object.keys(buildings).filter((b) => buildings[b].size === 1).map((b) => [el("span", { class: "news" }, drawing(b), text.building[b]), ...types.map((type) => land[type].build_costs[b])]),
     ));
   },
   sabotage: ({ security_protection, caught_percent, repair_percent }) =>
@@ -565,6 +573,9 @@ function playersStrip() {
   ));
 }
 
+const buildingName = (square, i) =>
+  text.building[square.buildings[i]] + (square.construction[i] ? ` (${text.readyIn(square.construction[i])})` : "");
+
 function boardView() {
   const game = view.game;
   const reachable = new Set([...game.destinations, ...game.ride_destinations].map(key));
@@ -577,7 +588,7 @@ function boardView() {
       text.tier(square.tier),
       square.owner !== null && `${text.owner}: ${game.players[square.owner].name}`,
       square.mortgaged && text.mortgaged,
-      ...square.buildings.map((b) => text.building[b]),
+      ...square.buildings.map((b, i) => buildingName(square, i)),
       ...here.map(([p]) => p.name),
     ].filter(Boolean).join(", ");
     return el(
@@ -603,7 +614,11 @@ function boardView() {
       },
       el("span", { class: "head" }, icon(square.type), el("span", { class: "tier" }, "•".repeat(square.tier))),
       el("span", { class: "tokens" }, here.map(([, i]) => token(i))),
-      el("span", { class: "buildings" }, square.buildings.map(drawing)),
+      el("span", { class: "buildings" }, square.buildings.map((b, i) => {
+        const image = drawing(square.construction[i] ? "Construction" : b);
+        if (game.rules.buildings[b].size > 1) image.className = "big";
+        return image;
+      })),
       square.disrupted_rounds > 0 && el("span", { class: "smoke" }, glyph("Smoke")),
     );
   }));
@@ -696,6 +711,8 @@ function privateCard() {
     facts([
       [text.credits, el("strong", { class: "credits" }, glyph("Credits"), String(mine.credits))],
       [text.income, signed(mine.income)],
+      mine.mall_fees_earned > 0 && [text.mallFeesEarned, signed(mine.mall_fees_earned)],
+      mine.mall_fees_due > 0 && [text.mallFeesDue, signed(-mine.mall_fees_due)],
       [text.tax(rules.property_tax_percent), mine.higher_tax ? [drawing("HigherTax"), `${signed(-mine.tax)} (${text.higher})`] : signed(-mine.tax)],
     ]),
     chips.length > 0 && el("ul", { class: "chips" }, chips.map((chip) => el("li", {}, chip))),
@@ -709,7 +726,7 @@ const facts = (rows) =>
 
 function squareCard(square) {
   const game = view.game;
-  const { credits, sabotages_left, sabotage_cost } = game.private;
+  const { credits, sabotages_left, sabotage_costs } = game.private;
   const id = key(square.position);
   const canManage = game.your_turn && ["MOVE", "MANAGE"].includes(game.phase);
   const yours = square.owner === game.you;
@@ -724,6 +741,8 @@ function squareCard(square) {
       el("span", { class: "cost" }, glyph("Credits"), String(cost)),
     );
   const builds = Object.entries(square.build_costs ?? {});
+  const names = square.buildings.map((_, i) => buildingName(square, i));
+  const canBuild = game.round >= game.rules.build_first_round;
   return el(
     "div",
     { class: `card details ${square.type}` },
@@ -744,8 +763,8 @@ function squareCard(square) {
       [text.landIncome, `+${square.mortgaged ? 0 : square.land_income}`],
       !free && [square.type === "TransportTerminal" ? text.fare : text.rent, String(square.rent)],
       square.buildings.length > 0 && [
-        text.buildings(square.buildings.length, game.rules.max_buildings),
-        [...new Set(square.buildings)].map((b) => `${text.building[b]} ×${square.buildings.filter((x) => x === b).length}`).join(", "),
+        text.buildings(square.buildings.reduce((sum, b) => sum + game.rules.buildings[b].size, 0), game.rules.max_buildings),
+        [...new Set(names)].map((name) => `${name} ×${names.filter((x) => x === name).length}`).join(", "),
       ],
       Object.keys(square.perks).length > 0 && [
         text.perks,
@@ -760,8 +779,11 @@ function squareCard(square) {
     ],
     yours && builds.length > 0 && [
       el("h3", {}, text.buildHere),
-      builds.map(([b, cost]) =>
-        option(`build-${b}`, drawing(b), text.building[b], text.buildingEffect[b](game.rules.buildings[b]), cost, () => send("build", { ...at(square), building: b })),
+      !canBuild && el("p", { class: "hint" }, text.buildLater(game.rules.build_first_round)),
+      // Bigger buildings explain what happens meanwhile themselves.
+      canBuild && builds.some(([b]) => game.rules.buildings[b].size === 1) && el("p", { class: "hint" }, text.buildTime),
+      canBuild && builds.map(([b, cost]) =>
+        option(`build-${b}`, drawing(b), text.building[b], `${text.buildingEffect[b](game.rules.buildings[b], square.rent_once_built[b])} (${text.readyIn(game.rules.buildings[b].rounds)})`, cost, () => send("build", { ...at(square), building: b })),
       ),
     ],
     yours && Object.keys(square.perk_costs).length > 0 && [
@@ -781,7 +803,7 @@ function squareCard(square) {
         ? el("p", { class: "hint" }, text.sabotageLater(game.rules.sabotage_first_round))
         : [
             canManage && sabotages_left > 0 && ["DISRUPTION", "DAMAGE"].map((kind) =>
-              option(`sabotage-${kind}`, glyph(SABOTAGE_ICON[kind]), text.sabotageKind[kind], text.sabotageEffect[kind](game.rules.disruption_rounds), sabotage_cost, () => {
+              option(`sabotage-${kind}`, glyph(SABOTAGE_ICON[kind]), text.sabotageKind[kind], text.sabotageEffect[kind](game.rules), sabotage_costs[kind], () => {
                 send("sabotage", { ...at(square), kind });
                 toast(text.sabotageOrdered);
               }),
@@ -796,6 +818,7 @@ function newsIcon({ kind, event, detail }) {
   if (kind === "EVENT") return drawing(event);
   if (kind === "SABOTAGE") return glyph(SABOTAGE_ICON[detail]);
   if (kind === "PERK") return glyph(PERK_ICON[detail]);
+  if (kind === "MALL_FEE") return drawing("Mall");
   return null;
 }
 

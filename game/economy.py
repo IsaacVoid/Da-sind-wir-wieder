@@ -28,7 +28,9 @@ class Economy:
         self, player: Player, property_: Property, building: type[Building]
     ) -> int:
         discount = self.SERVICE_BUILD_COST_CHANGE * self._count_owned(Service, player)
-        return change_by_percent(property_.build_cost(building), discount)
+        # The buildings that a bigger one replaces are already paid for.
+        cost = building.cost if building.made_from else property_.build_cost(building)
+        return change_by_percent(cost, discount)
 
     def income_for(self, player: Player) -> int:
         properties = self.board.owned_by(player)
@@ -40,6 +42,12 @@ class Economy:
             )
             income += change_by_percent(property_.income(boost), event_boost)
         return income
+
+    def mall_fee_for(self, owner: Player) -> int:
+        """Credits each rival pays this player every round for all their malls."""
+        properties = self.board.owned_by(owner)
+        boost = self.store_boost_percent(self._count(Factory, properties))
+        return sum(p.fee(boost) for p in properties)
 
     def tax_for(self, player: Player) -> int:
         properties = self.board.owned_by(player)
@@ -67,4 +75,4 @@ class Economy:
 
     @staticmethod
     def _count(building_type, properties) -> int:
-        return sum(isinstance(b, building_type) for p in properties for b in p.buildings)
+        return sum(p.count_working(building_type) for p in properties)

@@ -212,6 +212,7 @@ header { display: flex; white-space: nowrap; gap: 1rem; align-items: baseline; p
 .square .tier { font-size: clamp(8px, 2.4vw, 14px); line-height: 1; letter-spacing: -.05em; }
 .square .buildings { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: calc(50% - .5px); align-content: end; gap: 1px; }
 .square .buildings img { width: 100%; height: 100%; object-fit: contain; }
+.square .buildings .big { grid-area: span 2 / span 2; }
 .square .tokens { position: absolute; inset: 20% 0 0; display: flex; flex-wrap: wrap; align-content: center; justify-content: center; pointer-events: none; }
 .square .token { width: 46%; height: auto; aspect-ratio: 1; margin: 0 -3%; }
 .square .tokens:has(:nth-child(3)) .token { width: 38%; margin: 0; }

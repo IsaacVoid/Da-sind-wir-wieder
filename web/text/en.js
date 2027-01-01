@@ -1,5 +1,7 @@
 // Every word the players read. Keep es.js in step with it.
 
+const rounds = (n) => `${n} ${n === 1 ? "round" : "rounds"}`;
+
 const text = {
   title: "Da sind wir wieder",
   tagline: "Buy, build and sabotage your way to being the last one standing.",
@@ -76,6 +78,8 @@ const text = {
 
   credits: "Credits",
   income: "Income per round",
+  mallFeesEarned: "From rivals, for your malls",
+  mallFeesDue: "To rivals, for their malls",
   tax: (percent) => `Next tax (${percent}% of value)`,
   higher: "raised by an event",
   onlyYou: "Only you can see this",
@@ -94,8 +98,11 @@ const text = {
   buildings: (n, max) => `Buildings ${n}/${max}`,
   perks: "Perks",
   buildHere: "Build",
+  buildLater: (round) => `You can build from round ${round}.`,
+  buildTime: "A building has no effect until it is ready, at the start of your turn.",
+  readyIn: (n) => `ready in ${rounds(n)}`,
   costsHere: "Building costs here",
-  disrupted: (rounds) => `Disrupted: earning less for ${rounds} more ${rounds === 1 ? "round" : "rounds"}`,
+  disrupted: (rounds) => `Sabotaged: its buildings earn less for ${rounds} more ${rounds === 1 ? "round" : "rounds, a little better each round"}`,
   type: {
     Residential: "Residential",
     Commercial: "Commercial",
@@ -113,12 +120,18 @@ const text = {
     Store: "Store",
     Factory: "Factory",
     AdministrativeBuilding: "Administrative building",
+    Hotel: "Hotel",
+    Mall: "Mall",
+    Megafactory: "Megafactory",
   },
   buildingEffect: {
-    House: (b) => `+${b.rent} rent`,
+    House: (_, rent) => `Visitors will pay ${rent}`,
     Store: (b) => `+${b.income} per round`,
     Factory: (b) => `+${b.income} per round, boosts your stores`,
     AdministrativeBuilding: () => "-10% on all your tax",
+    Hotel: (_, rent) => `Replaces your 4 houses, which keep 75% of their rent meanwhile. Visitors will then pay ${rent}`,
+    Mall: (b) => `Replaces your 4 stores and keeps their income, 75% of it meanwhile. Then each rival also pays you ${b.fee} per round`,
+    Megafactory: (b) => `Replaces your 4 factories, which keep 75% of their income and boost meanwhile. Then +${b.income} per round and the full boost`,
   },
   perk: {
     LUXURY_FINISHES: "Luxury finishes",
@@ -128,7 +141,7 @@ const text = {
   perkEffect: {
     LUXURY_FINISHES: "+25% rent",
     IMPROVED_LOGISTICS: "+5% income",
-    SECURITY: "Weakens sabotage by 50%, 70%, then 90%",
+    SECURITY: "Weakens sabotage by 20%, 40%, then 60%",
   },
   level: (n) => `level ${n}`,
 
@@ -137,8 +150,8 @@ const text = {
   sabotageLeft: (n) => `${n} left this turn`,
   sabotageKind: { DISRUPTION: "Disrupt", DAMAGE: "Damage" },
   sabotageEffect: {
-    DISRUPTION: (rounds) => `Its buildings earn less for ${rounds} rounds`,
-    DAMAGE: () => "The owner pays for repairs",
+    DISRUPTION: (r) => `Its buildings earn less for ${r.disruption_rounds.join(" to ")} rounds. The effect fades each round`,
+    DAMAGE: (r) => `The owner pays for repairs, and its buildings earn less for ${rounds(r.repair_rounds)} meanwhile`,
   },
   sabotageRisk: (fine) => `It strikes 2 to 6 rival turns from now. If your agents are caught, you are named and fined ${fine}.`,
   sabotageOrdered: "Agents hired. Nobody else knows.",
@@ -150,11 +163,12 @@ const text = {
     MOVE: (e) => `${e.who} moved to ${e.where}`,
     RENT: (e) => `${e.who} owed ${e.amount} for landing there`,
     BUY: (e) => `${e.who} bought ${e.where}`,
-    BUILD: (e) => `${e.who} built on ${e.where}: ${text.building[e.detail]}`,
+    BUILD: (e) => `${e.who} started building on ${e.where}: ${text.building[e.detail]}`,
     PERK: (e) => `${e.who} upgraded ${e.where}: ${text.perk[e.detail]}`,
     SELL: (e) => `${e.who} sold ${e.where}`,
     INCOME: () => "Everyone collected income",
     TAX: () => "Everyone paid tax",
+    MALL_FEE: (e) => `Each rival owed ${e.who} ${e.amount} for their malls`,
     DEBT: (e) => `${e.who} is in debt: owes ${e.amount} and cannot pay in cash`,
     DEBT_SALE: (e) => `The bank sold ${e.who}'s ${text.building[e.detail].toLowerCase()} on ${e.where} for ${e.amount}`,
     MORTGAGE: (e) => `The bank mortgaged ${e.who}'s ${e.where} for ${e.amount}`,
@@ -185,6 +199,7 @@ const text = {
     close: "Close",
     yourTurn: "It's your turn!",
     squares: "Squares",
+    houses: (n) => (n === 0 ? "No houses" : n === 1 ? "1 house" : `${n} houses`),
     withoutSecurity: "No Security",
     caught: "Caught",
     // A string is a paragraph, a list is a bulleted list, { icons } is a list with
@@ -213,14 +228,14 @@ const text = {
         title: "Income and tax",
         parts: [
           `A round ends when everyone has played. Then the bank pays every player ${r.round_income} credits, and each property pays its owner.`,
-          `Every ${r.tax_interval} rounds, after collecting income, you pay tax for each property you own.`,
+          `Every ${r.tax_interval} rounds, after income and mall fees, you pay tax for each property you own.`,
           `The tax is ${r.property_tax_percent}% of what your properties are worth: the price of the land plus what its buildings cost there. Upgrades do not count.`,
         ],
       },
       {
         title: "Debt",
         parts: [
-          "If you cannot pay your tax, a rent, a fare, repairs after a sabotage or a fine, the bank covers your debt with what you own:",
+          "If you cannot pay your tax, a rent, a fare, a mall fee, repairs after a sabotage or a fine, the bank covers your debt with what you own:",
           [
             `First it sells your buildings, for ${r.debt_sale_percent}% of what they cost on that land.`,
             `If that is not enough, it mortgages your properties, for ${r.mortgage_percent}% of their price.`,
@@ -235,20 +250,33 @@ const text = {
         parts: [
           `Each property has a tier, shown as 1 to 3 dots. The land alone pays ${r.land_income.join(" / ")} credits per round, by tier. These are the prices:`,
           { table: "prices" },
+          "Every property charges rent to rivals who land on it. Terminals charge their fare instead. This is the rent of residential properties, by tier:",
+          { table: "residentialRents" },
+          `Other properties charge ${r.land_rent_percent}% of their price, plus ${r.buildings.House.rent} for each house. A hotel charges the same on any type of land.`,
           `The bank buys a property back for ${r.resale_percent}% of its price and of what its buildings cost there.`,
         ],
       },
       {
         title: "Buildings",
         parts: [
+          `You can build from round ${r.build_first_round}. Each building takes 1 to 3 rounds and is ready at the start of your turn. Until then it has no effect, but it counts for your tax and rivals can sabotage it.`,
           `Each property has room for ${r.max_buildings} buildings. The cost depends on the land:`,
           { table: "buildings" },
           { icons: [
-            ["House", `House: visitors pay you ${r.buildings.House.rent} of rent.`],
-            ["Store", `Store: pays you ${r.buildings.Store.income} per round.`],
-            ["Factory", `Factory: pays you ${r.buildings.Factory.income} per round and boosts all your stores. Your first 4 factories add 10% each, the next 4 add 8%, the next 4 add 6%, and so on down to 0%.`],
-            ["AdministrativeBuilding", `Administrative building: cuts all your tax by ${r.administrative_tax_percent}%. Each extra one cuts what is left.`],
+            ["House", `House: raises the rent. Takes ${rounds(r.buildings.House.rounds)}.`],
+            ["Store", `Store: pays you ${r.buildings.Store.income} per round. Takes ${rounds(r.buildings.Store.rounds)}.`],
+            ["Factory", `Factory: pays you ${r.buildings.Factory.income} per round and boosts all your stores. Your first 4 factories add 10% each, the next 4 add 8%, the next 4 add 6%, and so on down to 0%. Takes ${rounds(r.buildings.Factory.rounds)}.`],
+            ["AdministrativeBuilding", `Administrative building: cuts all your tax by ${r.administrative_tax_percent}%. Each extra one cuts what is left. Takes ${rounds(r.buildings.AdministrativeBuilding.rounds)}.`],
           ] },
+          "With 4 finished buildings of the same type on one property, you can replace them with a bigger one. It takes up all 4 places:",
+          { icons: [
+            ["Hotel", `Hotel: 4 houses + ${r.buildings.Hotel.cost} credits. Takes ${rounds(r.buildings.Hotel.rounds)}.`],
+            ["Mall", `Mall: 4 stores + ${r.buildings.Mall.cost} credits. Takes ${rounds(r.buildings.Mall.rounds)}.`],
+            ["Megafactory", `Megafactory: 4 factories + ${r.buildings.Megafactory.cost} credits. Takes ${rounds(r.buildings.Megafactory.rounds)}.`],
+          ] },
+          `While the bigger one is being built, the 4 smaller ones still do ${r.upgrade_percent}% of what they did.`,
+          `A finished mall pays you ${r.buildings.Mall.income} per round, like 4 stores. Each rival also pays you ${r.buildings.Mall.fee} at the end of every round, wherever they are. Your factories raise both.`,
+          `A finished megafactory pays you ${r.buildings.Megafactory.income} per round and counts as 4 factories for the boost.`,
         ],
       },
       {
@@ -273,13 +301,13 @@ const text = {
       {
         title: "Sabotage",
         parts: [
-          `From round ${r.sabotage_first_round} you can secretly hire agents against a rival's property that has buildings. You get a random limit of ${r.sabotages_per_turn[0]} to ${r.sabotages_per_turn[1]} per turn. The first costs ${r.sabotage_cost} credits, and each further one in the same turn costs ${r.sabotage_cost_increase} more.`,
+          `From round ${r.sabotage_first_round} you can secretly hire agents against a rival's property that has buildings. You get a random limit of ${r.sabotages_per_turn[0]} to ${r.sabotages_per_turn[1]} per turn. Disrupting costs ${r.sabotage_cost} credits and damaging costs ${r.damage_cost}. Each sabotage you order raises both by ${r.sabotage_cost_increase} until your turn ends.`,
           `They strike after ${r.sabotage_delay[0]} to ${r.sabotage_delay[1]} turns of other players. Not even you know exactly when.`,
           { icons: [
-            ["Disruption", `Disrupt: the buildings earn less income and rent for ${r.disruption_rounds} rounds.`],
-            ["Damage", "Damage: the owner pays for repairs, a share of what the buildings cost."],
+            ["Disruption", `Disrupt: the buildings earn less income, rent and mall fees for ${r.disruption_rounds.join(" to ")} rounds, at random. The effect fades each round. Over 3 rounds, the cut goes from all of it to two thirds, then one third.`],
+            ["Damage", `Damage: the owner pays for repairs, a share of what the buildings cost. Repairs take ${rounds(r.repair_rounds)}, and meanwhile the buildings earn less too.`],
           ] },
-          "Security weakens both, and makes it easier to catch you:",
+          "Security weakens both, and makes it easier to catch you. This is the cut in the first round, and what the owner pays for repairs:",
           { table: "sabotage" },
           `Everyone sees what was hit, but not who did it. If your agents are caught, you are named and pay a fine of ${r.sabotage_fine}.`,
         ],

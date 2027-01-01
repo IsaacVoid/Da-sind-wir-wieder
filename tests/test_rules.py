@@ -5,7 +5,15 @@ from unittest.mock import patch
 
 from game import balance
 from game.board import Board, Position
-from game.buildings import AdministrativeBuilding, Factory, House, Store
+from game.buildings import (
+    AdministrativeBuilding,
+    Factory,
+    Hotel,
+    House,
+    Mall,
+    Megafactory,
+    Store,
+)
 from game.economy import Economy
 from game.events import (
     BonusMoney,
@@ -19,6 +27,7 @@ from game.events import (
 from game.game import Game, IllegalAction, Phase, Sabotage
 from game.player import Purchase
 from game.properties import (
+    Administrative,
     Commercial,
     Industrial,
     Perk,
@@ -29,12 +38,14 @@ from game.properties import (
 
 
 def setUpModule():
-    """Keep random events and the fixed income out of most tests, and fix the tax they expect."""
+    """Keep the rules with a test of their own out of the others, and fix the tax they expect."""
     for name, value in (
         ("PERSONAL_EVENT_PERCENT", 0),
         ("GLOBAL_EVENT_ROLLS", (10**9, 10**9)),
         ("ROUND_INCOME", 0),
         ("TAX_PERCENT", 10),
+        ("LAND_RENT_PERCENT", 0),
+        ("BUILD_FIRST_ROUND", 1),
     ):
         patcher = patch.object(balance, name, value)
         patcher.start()
@@ -90,7 +101,7 @@ class EconomyTest(unittest.TestCase):
         self.assertFalse(TransportTerminal(1).can_build(House))
 
     def test_luxury_finishes_raise_rent(self):
-        home = Residential(1)
+        home = Commercial(1)
         home.buildings.append(House())
         home.perks[Perk.LUXURY_FINISHES] = 1
         with patch.object(House, "rent", 80):
@@ -145,8 +156,217 @@ class GameTest(unittest.TestCase):
         self.game.end_turn()
         before = self.ana.credits, self.ben.credits
         self.take_turn()
-        self.assertEqual(self.ana.credits, before[0] + House.rent)
-        self.assertEqual(self.ben.credits, before[1] - House.rent)
+        self.assertEqual(self.ana.credits, before[0] + 100)
+        self.assertEqual(self.ben.credits, before[1] - 100)
+
+    def test_every_type_of_property_charges_rent_for_its_land(self):
+        game = Game(["Ana", "Ben"], Random(1))
+        ana, ben = game.players
+        with patch.object(balance, "LAND_RENT_PERCENT", 10):
+            for position, property_ in game.board.squares.items():
+                with self.subTest(type=type(property_).__name__, tier=property_.tier):
+                    property_.owner = ben
+                    game.phase, ana.position, before = Phase.MOVE, Position(9, 9), ana.credits
+                    game.dice = (1, 1)
+                    with patch.object(game.board, "destinations", return_value={position}):
+                        game.move(position)
+                    terminal = isinstance(property_, TransportTerminal)
+                    rent = 20 if terminal else property_.price // 10
+                    if isinstance(property_, Residential):
+                        rent = {1: 40, 2: 60, 3: 80}[property_.tier]
+                    self.assertEqual(before - ana.credits, rent)
+                    property_.owner = None
+                    ana.credits = before
+
+    def test_land_rent_survives_a_disruption_and_luxury_raises_all_of_it(self):
+        home = Commercial(3)  # Worth 340.
+        home.buildings = [House(), House()]
+        with patch.object(balance, "LAND_RENT_PERCENT", 10):
+            self.assertEqual(home.rent(), 34 + 80)
+            home.disrupt(1, 2)
+            self.assertEqual(home.rent(), 34)
+            home.perks[Perk.LUXURY_FINISHES] = 1
+            self.assertEqual(home.rent(), 42)
+
+    def test_residential_rent_follows_its_table(self):
+        table = {
+            1: (40, 100, 200, 320, 480, 1000),
+            2: (60, 150, 300, 480, 720, 1500),
+            3: (80, 200, 400, 640, 960, 2000),
+        }
+        for tier, rents in table.items():
+            home = Residential(tier)
+            for houses, rent in enumerate(rents[:5]):
+                with self.subTest(tier=tier, houses=houses):
+                    home.buildings = [House() for _ in range(houses)]
+                    self.assertEqual(home.rent(), rent)
+                    if houses < 4:
+                        self.assertEqual(home.rent_once_built(House), rents[houses + 1])
+            self.assertEqual(home.rent_once_built(Hotel), rents[5])
+            home.buildings = [Hotel()]
+            self.assertEqual(home.rent(), rents[5])
+
+    def test_only_finished_houses_raise_residential_rent(self):
+        home = Residential(1)
+        home.buildings = [House(), House(), Store()]
+        home.buildings[1].rounds_left = 1
+        self.assertEqual(home.rent(), 100)
+        self.assertEqual(home.rent_once_built(House), 320)
+        home.disrupt(1, 2)
+        self.assertEqual(home.rent(), 40)
+
+    def test_building_waits_for_its_first_round(self):
+        land = self.game.board.property_at(Position(0, 0))
+        land.owner = self.ana
+        self.game.phase = Phase.MANAGE
+        with patch.object(balance, "BUILD_FIRST_ROUND", 6):
+            self.game.round = 5
+            with self.assertRaises(IllegalAction):
+                self.game.build(land, House)
+            self.assertEqual(self.ana.credits, balance.STARTING_CREDITS)
+            self.game.round = 6
+            self.game.build(land, House)
+        self.assertEqual(len(land.buildings), 1)
+
+    def test_buildings_work_after_their_construction_rounds(self):
+        land = self.game.board.property_at(Position(0, 0))
+        shop = self.game.board.property_at(Position(1, 0))
+        land.owner = shop.owner = self.ben
+        shop.buildings = [Store()]
+        self.take_turn()
+        self.game.end_turn()
+        for building in (House, Store, Factory, AdministrativeBuilding):
+            self.game.phase = Phase.MANAGE
+            self.game.build(land, building)
+        economy = self.game.economy
+
+        def effects():
+            return land.rent(), economy.income_for(self.ben), economy.tax_for(self.ben)
+
+        # The land pays 10 twice and a store 20. The tax is 10% of 200 for the land and
+        # 150 + 75 + 150 + 350 + 200 for the buildings, finished or not.
+        expected = [
+            (40, 40, 112),
+            (100, 60, 112),  # House and store.
+            (100, 60, 100),  # The administrative building takes 10% off the tax.
+            (100, 94, 100),  # The factory pays 30 and adds 10% to two stores.
+            (100, 94, 100),
+        ]
+        for rounds, effect in enumerate(expected):
+            with self.subTest(rounds=rounds):
+                self.assertIs(self.game.current_player, self.ben)
+                self.assertEqual(effects(), effect)
+                self.game.phase = Phase.MANAGE
+                self.game.end_turn()
+                self.assertEqual(effects(), effect)  # Ana's turn finishes nothing.
+                self.game.phase = Phase.MANAGE
+                self.game.end_turn()
+
+    def test_four_finished_buildings_become_a_bigger_one(self):
+        land = self.game.board.squares[Position(0, 0)] = Commercial(1)
+        land.owner = self.ana
+        self.game.phase = Phase.MANAGE
+        # Four of each cost 440, 360 and 1600 on this land. The land pays 10. Each effect is
+        # the rent and the income with the four, during construction, and after it.
+        for basic, bigger, extra, value, effects in (
+            (House, Hotel, 300, 180 + 440 + 300, [(160, 10), (120, 10), (1000, 10)]),
+            (Store, Mall, 500, 180 + 360 + 500, [(0, 90), (0, 70), (0, 90)]),
+            (Factory, Megafactory, 800, 180 + 1600 + 800, [(0, 130), (0, 100), (0, 210)]),
+        ):
+            with self.subTest(bigger=bigger.__name__):
+                other = Store if basic is House else House
+                for wrong in ([basic] * 3, [basic] * 3 + [other], [bigger]):
+                    land.buildings = [b() for b in wrong]
+                    with self.assertRaises(IllegalAction):
+                        self.game.build(land, bigger)
+                land.buildings = [basic() for _ in range(4)]
+                land.buildings[0].rounds_left = 1
+                with self.assertRaises(IllegalAction):
+                    self.game.build(land, bigger)
+                land.buildings[0].rounds_left = 0
+                seen = [(land.rent(), self.game.economy.income_for(self.ana))]
+                self.ana.credits = extra
+                self.game.build(land, bigger)
+                self.assertEqual(self.ana.credits, 0)
+                self.assertEqual([type(b) for b in land.buildings], [bigger])
+                self.assertEqual(land.value, value)
+                self.assertFalse(land.can_build(House))
+                self.assertEqual(land.buildings[0].rounds_left, 2)
+                seen.append((land.rent(), self.game.economy.income_for(self.ana)))
+                land.buildings[0].rounds_left = 0
+                seen.append((land.rent(), self.game.economy.income_for(self.ana)))
+                self.assertEqual(seen, effects)
+
+    def test_land_rent_stays_whole_while_a_hotel_is_built(self):
+        home = Residential(3)
+        home.buildings = [Hotel()]
+        home.buildings[0].rounds_left = 2
+        self.assertEqual(home.rent(), 80 + 660)  # Four houses add 880.
+        home.perks[Perk.SECURITY] = 1
+        home.disrupt(1, 2)
+        self.assertEqual(home.rent(), 80 + 132)  # 20% of 660.
+
+    def test_a_hotel_charges_the_same_on_any_land(self):
+        with patch.object(balance, "LAND_RENT_PERCENT", 10):
+            for land in (Residential(2), Commercial(2), Industrial(2), Administrative(2)):
+                with self.subTest(land=type(land).__name__):
+                    land.buildings = [Hotel()]
+                    self.assertEqual(land.rent(), 1500)
+
+    def test_malls_and_megafactories_share_the_store_boost(self):
+        shop, plant = (self.game.board.property_at(Position(x, 0)) for x in (0, 1))
+        shop.owner = plant.owner = self.ana
+        shop.buildings, plant.buildings = [Mall()], [Megafactory()]
+        # Land 2 x 10, megafactory 200, and a mall's 80 with the 40% of four factories.
+        self.assertEqual(self.game.economy.income_for(self.ana), 20 + 200 + 112)
+        # A megafactory under construction counts as three factories: 80 + 30%.
+        plant.buildings[0].rounds_left = 1
+        self.assertEqual(self.game.economy.income_for(self.ana), 20 + 90 + 104)
+        shop.buildings[0].rounds_left = 1
+        self.assertEqual(self.game.economy.income_for(self.ana), 20 + 90 + 78)
+
+    def end_round(self):
+        for _ in self.game.players:
+            self.game.roll()
+            self.game.phase = Phase.MANAGE  # Without moving, nobody pays rent.
+            self.game.end_turn()
+
+    def test_every_rival_pays_for_malls_each_round(self):
+        self.game = Game(["Ana", "Ben", "Eva"], Random(1), self.game.board)
+        ana, ben, eva = self.game.players
+        shop, plant = (self.game.board.property_at(Position(x, 0)) for x in (0, 1))
+        shop.owner = plant.owner = ana
+        shop.buildings = [Mall()]
+        # Ana earns 10 from each land and 80 from the mall, before the fees.
+        for change, income, fee in (
+            (lambda: None, 100, 100),
+            (lambda: plant.buildings.append(Factory()), 20 + 30 + 88, 110),
+            # A sabotage for 2 rounds that struck one turn before this round.
+            (lambda: shop.disrupt(2, 4), 20 + 30, 0),
+            (lambda: None, 20 + 30 + 44, 55),
+            (lambda: None, 20 + 30 + 88, 110),
+        ):
+            change()
+            with patch.object(balance, "TAX_PERCENT", 0):
+                before = [p.credits for p in (ana, ben, eva)]
+                self.end_round()
+            gains = [p.credits - b for p, b in zip((ana, ben, eva), before)]
+            self.assertEqual(gains, [income + 2 * fee, -fee, -fee])
+        shop.buildings[0].rounds_left = 3
+        before = ben.credits
+        self.end_round()
+        self.assertEqual(ben.credits, before)
+
+    def test_mall_fees_come_after_income_and_can_end_the_game(self):
+        shop = self.game.board.property_at(Position(0, 0))
+        shop.owner, shop.buildings = self.ana, [Mall()]
+        for credits, out in ((0, False), (-1, True)):
+            with patch.object(balance, "ROUND_INCOME", 100):
+                self.ana.credits, self.ben.credits = 0, credits
+                self.end_round()
+            self.assertEqual(self.ben.bankrupt, out)
+        self.assertEqual(self.game.phase, Phase.GAME_OVER)
+        self.assertIs(self.game.winner, self.ana)
 
     def test_income_arrives_each_round_and_tax_every_fourth(self):
         self.game.board.property_at(Position(0, 0)).owner = self.ana
@@ -176,7 +396,7 @@ class GameTest(unittest.TestCase):
         for property_ in home_board:
             property_.owner = self.ben
             property_.buildings.append(House())
-        self.ana.credits = House.rent - 1
+        self.ana.credits = 79
         self.take_turn()
         self.assertTrue(self.ana.bankrupt)
         self.assertEqual(self.game.phase, Phase.GAME_OVER)
@@ -309,7 +529,7 @@ class DebtTest(unittest.TestCase):
         self.ana.credits = credits
         self.game.roll()
         target = min(self.game.board.destinations(self.ana.position, self.game.dice))
-        square = self.game.board.property_at(target)
+        square = self.game.board.squares[target] = Commercial(1)
         square.owner = self.ben
         square.buildings.append(House())
         before = self.ben.credits
@@ -484,10 +704,13 @@ class SabotageTest(unittest.TestCase):
 
     def test_each_sabotage_in_a_turn_costs_more_up_to_the_limit(self):
         self.pin_random()
-        first, step = balance.SABOTAGE_COST, balance.SABOTAGE_COST_INCREASE
-        for cost in (first, first + step, first + 2 * step):
+        for kind, cost in (
+            (Sabotage.DAMAGE, 150),
+            (Sabotage.DISRUPTION, 150),
+            (Sabotage.DAMAGE, 250),
+        ):
             before = self.ana.credits
-            self.game.sabotage(self.home, Sabotage.DAMAGE)
+            self.game.sabotage(self.home, kind)
             self.assertEqual(before - self.ana.credits, cost)
         before = self.ana.credits
         with self.assertRaises(IllegalAction):
@@ -496,12 +719,12 @@ class SabotageTest(unittest.TestCase):
         self.finish_round()
         self.assertEqual(len(self.game.sabotage_reports), 3)
         before = self.ana.credits
-        self.game.sabotage(self.home, Sabotage.DAMAGE)
-        self.assertEqual(before - self.ana.credits, first)
+        self.game.sabotage(self.home, Sabotage.DISRUPTION)
+        self.assertEqual(before - self.ana.credits, 100)
 
     def test_damage_costs_the_owner_repairs_reduced_by_security(self):
         self.pin_random()
-        for level, repairs in enumerate((150, 75, 45, 15)):
+        for level, repairs in enumerate((150, 120, 90, 60)):
             with self.subTest(level=level):
                 self.game.round = 5
                 self.home.perks[Perk.SECURITY] = level
@@ -511,21 +734,52 @@ class SabotageTest(unittest.TestCase):
                 self.finish_round()
                 self.assertEqual(before + 10 - self.ben.credits, repairs)
 
-    def test_disruption_cuts_building_revenue_for_two_rounds(self):
-        self.pin_random()
-        self.home.buildings = [Store(), Store(), House()]
-        self.home.perks[Perk.SECURITY] = 2
-        self.game.sabotage(self.home, Sabotage.DISRUPTION)
+    def sabotage_effects(self, *kinds):
+        """Ben's rent in each of the 12 turns after the strike, and his income from then on."""
+        for kind in kinds:
+            self.game.sabotage(self.home, kind)
         rents, gains = [], []
-        for _ in range(3):
-            self.game.round = 5
-            rents.append(self.home.rent())
+        while len(rents) < 12:
+            self.game.round = 5  # No tax.
             before = self.ben.credits
-            self.finish_round()
-            gains.append(self.ben.credits - before)
-        # 10 from the land, and 40 from the stores of which 30% is lost.
-        self.assertEqual(gains, [38, 38, 50])
-        self.assertEqual(rents, [40, 28, 40])
+            self.end_turn()
+            if self.game.sabotage_reports:
+                rents.append(self.home.rent())
+                if self.ben.credits != before:
+                    gains.append(self.ben.credits - before)
+        return rents, gains
+
+    def test_disruption_fades_over_its_rounds(self):
+        # The house adds 60 to a rent of 40. The land pays 10 and the stores 40.
+        cases = {
+            (0, 1): ([40, 100, 100, 100], [10, 50, 50, 50]),
+            (0, 2): ([40, 70, 100, 100], [10, 30, 50, 50]),
+            (0, 3): ([40, 60, 80, 100], [10, 23, 36, 50]),
+            (2, 3): ([64, 76, 88, 100], [26, 34, 42, 50]),
+        }
+        for (level, rounds), (rents, gains) in cases.items():
+            for delay in (2, 3):  # Strikes at the end of a round, or in the middle of one.
+                with self.subTest(level=level, rounds=rounds, delay=delay):
+                    self.setUp()
+                    self.home.buildings = [Store(), Store(), House()]
+                    self.home.perks[Perk.SECURITY] = level
+                    lengths = {(2, 6): delay, (1, 3): rounds}
+                    self.game.rng.randint = lambda low, high: lengths[low, high]
+                    self.game.rng.randrange = lambda sides: 99
+                    seen_rents, seen_gains = self.sabotage_effects(Sabotage.DISRUPTION)
+                    self.assertEqual(seen_rents, [r for r in rents for _ in range(3)])
+                    self.assertEqual(seen_gains[:4], gains[: len(seen_gains)])
+                    self.assertGreaterEqual(len(seen_gains), 3)
+
+    def test_damage_disrupts_for_one_round_and_never_shortens_a_disruption(self):
+        self.pin_random()
+        self.assertEqual(self.sabotage_effects(Sabotage.DAMAGE)[0], [40] * 3 + [480] * 9)
+        for kinds in ((Sabotage.DAMAGE, Sabotage.DISRUPTION), (Sabotage.DISRUPTION, Sabotage.DAMAGE)):
+            self.setUp()
+            self.pin_random()
+            self.ben.credits = 5000
+            rents, _ = self.sabotage_effects(*kinds)
+            self.assertEqual(rents, [40] * 3 + [189] * 3 + [334] * 3 + [480] * 3)
 
     def test_only_caught_saboteurs_are_named_and_fined(self):
         for level, chance in enumerate(balance.CAUGHT_PERCENT):
@@ -541,7 +795,7 @@ class SabotageTest(unittest.TestCase):
                     self.assertIs(report.victim, self.ben)
                     self.assertIs(report.culprit, self.ana if caught else None)
                     fine = balance.SABOTAGE_FINE if caught else 0
-                    self.assertEqual(1000 - self.ana.credits, balance.SABOTAGE_COST + fine)
+                    self.assertEqual(1000 - self.ana.credits, 150 + fine)
 
     def test_selling_the_target_first_avoids_the_sabotage(self):
         self.pin_random(catch_roll=0)
@@ -552,7 +806,7 @@ class SabotageTest(unittest.TestCase):
         self.finish_round()
         self.assertEqual(self.ben.credits, ben)
         self.assertEqual(self.game.sabotage_reports, [])
-        self.assertEqual(self.ana.credits, balance.STARTING_CREDITS - balance.SABOTAGE_COST)
+        self.assertEqual(self.ana.credits, balance.STARTING_CREDITS - 150)
 
     def test_illegal_sabotage_costs_nothing(self):
         squares = self.game.board.squares
@@ -571,7 +825,7 @@ class SabotageTest(unittest.TestCase):
     def test_a_fine_can_knock_a_player_out_but_repairs_sell_a_building(self):
         self.pin_random(catch_roll=0)
         self.ben.credits = 149
-        self.ana.credits = balance.SABOTAGE_COST + balance.SABOTAGE_FINE - 1
+        self.ana.credits = 150 + balance.SABOTAGE_FINE - 1
         self.game.sabotage(self.home, Sabotage.DAMAGE)
         for _ in range(3):
             self.end_turn()
@@ -656,7 +910,7 @@ class EventTest(unittest.TestCase):
         actions = {
             "perk": (lambda: self.game.add_perk(home, Perk.SECURITY), 42, 60),
             "building": (lambda: self.game.build(home, House), 52, 75),
-            "sabotage": (lambda: self.game.sabotage(target, Sabotage.DAMAGE), 70, 150),
+            "sabotage": (lambda: self.game.sabotage(target, Sabotage.DAMAGE), 105, 200),
         }
         for name, (act, discounted, full) in actions.items():
             for cost in (discounted, full):

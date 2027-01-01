@@ -92,6 +92,7 @@ class ViewTest(unittest.TestCase):
             )
             home = game.board.property_at(ana.position)
             game.phase = Phase.MANAGE
+            game.round = 6
 
             def shown():
                 squares = view_for(game, ana)["squares"]

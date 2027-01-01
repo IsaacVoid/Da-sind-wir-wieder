@@ -78,6 +78,8 @@ const text = {
 
   credits: "Créditos",
   income: "Ingresos por ronda",
+  mallFeesEarned: "De rivales, por tus centros comerciales",
+  mallFeesDue: "A rivales, por sus centros comerciales",
   tax: (percent) => `Próximo impuesto (${percent}% del valor)`,
   higher: "subió por un evento",
   onlyYou: "Solo tú puedes ver esto",
@@ -96,8 +98,11 @@ const text = {
   buildings: (n, max) => `Construcciones ${n}/${max}`,
   perks: "Mejoras",
   buildHere: "Construir",
+  buildLater: (round) => `Podrás construir desde la ronda ${round}.`,
+  buildTime: "Una construcción no tiene efecto hasta que está lista, al empezar tu turno.",
+  readyIn: (n) => `disponible en ${rounds(n)}`,
   costsHere: "Lo que cuesta construir aquí",
-  disrupted: (n) => `Interrumpida: gana menos durante ${rounds(n)} más`,
+  disrupted: (n) => `Saboteada: sus construcciones ganan menos durante ${rounds(n)} más${n === 1 ? "" : ", un poco mejor cada ronda"}`,
   type: {
     Residential: "Residencial",
     Commercial: "Comercial",
@@ -115,12 +120,18 @@ const text = {
     Store: "Tienda",
     Factory: "Fábrica",
     AdministrativeBuilding: "Edificio administrativo",
+    Hotel: "Hotel",
+    Mall: "Centro comercial",
+    Megafactory: "Megafábrica",
   },
   buildingEffect: {
-    House: (b) => `+${b.rent} de renta`,
+    House: (_, rent) => `Los visitantes pagarán ${rent}`,
     Store: (b) => `+${b.income} por ronda`,
     Factory: (b) => `+${b.income} por ronda e impulsa tus tiendas`,
     AdministrativeBuilding: () => "-10% en todos tus impuestos",
+    Hotel: (_, rent) => `Reemplaza tus 4 casas, que mientras tanto conservan el 75% de su renta. Después los visitantes pagarán ${rent}`,
+    Mall: (b) => `Reemplaza tus 4 tiendas y conserva sus ingresos, mientras tanto el 75%. Después cada rival también te paga ${b.fee} por ronda`,
+    Megafactory: (b) => `Reemplaza tus 4 fábricas, que mientras tanto conservan el 75% de sus ingresos y su impulso. Después +${b.income} por ronda y todo el impulso`,
   },
   perk: {
     LUXURY_FINISHES: "Acabados de lujo",
@@ -130,7 +141,7 @@ const text = {
   perkEffect: {
     LUXURY_FINISHES: "+25% de renta",
     IMPROVED_LOGISTICS: "+5% de ingresos",
-    SECURITY: "Debilita los sabotajes 50%, 70% y luego 90%",
+    SECURITY: "Debilita los sabotajes 20%, 40% y luego 60%",
   },
   level: (n) => `nivel ${n}`,
 
@@ -139,8 +150,8 @@ const text = {
   sabotageLeft: (n) => `${n === 1 ? "queda" : "quedan"} ${n} en este turno`,
   sabotageKind: { DISRUPTION: "Interrumpir", DAMAGE: "Dañar" },
   sabotageEffect: {
-    DISRUPTION: (n) => `Sus construcciones ganan menos durante ${rounds(n)}`,
-    DAMAGE: () => "El dueño paga las reparaciones",
+    DISRUPTION: (r) => `Sus construcciones ganan menos durante ${r.disruption_rounds.join(" a ")} rondas. El efecto baja cada ronda`,
+    DAMAGE: (r) => `El dueño paga las reparaciones y, mientras tanto, sus construcciones ganan menos durante ${rounds(r.repair_rounds)}`,
   },
   sabotageRisk: (fine) => `Ocurre de 2 a 6 turnos rivales después. Si atrapan a tus agentes, se sabrá que fuiste tú y pagarás una multa de ${fine}.`,
   sabotageOrdered: "Agentes contratados. Nadie más lo sabe.",
@@ -152,11 +163,12 @@ const text = {
     MOVE: (e) => `${e.who} se movió a ${e.where}`,
     RENT: (e) => `A ${e.who} le tocó pagar ${e.amount} por llegar ahí`,
     BUY: (e) => `${e.who} compró ${e.where}`,
-    BUILD: (e) => `${e.who} construyó en ${e.where}: ${text.building[e.detail]}`,
+    BUILD: (e) => `${e.who} empezó a construir en ${e.where}: ${text.building[e.detail]}`,
     PERK: (e) => `${e.who} mejoró ${e.where}: ${text.perk[e.detail]}`,
     SELL: (e) => `${e.who} vendió ${e.where}`,
     INCOME: () => "Todos cobraron sus ingresos",
     TAX: () => "Todos pagaron impuestos",
+    MALL_FEE: (e) => `A cada rival le tocó pagar ${e.amount} a ${e.who} por sus centros comerciales`,
     DEBT: (e) => `${e.who} tiene una deuda: debe ${e.amount} y no puede pagarla en efectivo`,
     DEBT_SALE: (e) => `El banco vendió por ${e.amount} una construcción de ${e.who} en ${e.where}: ${text.building[e.detail]}`,
     MORTGAGE: (e) => `El banco hipotecó por ${e.amount} una propiedad de ${e.who}: ${e.where}`,
@@ -187,6 +199,7 @@ const text = {
     close: "Cerrar",
     yourTurn: "¡Es tu turno!",
     squares: "Casillas",
+    houses: (n) => (n === 0 ? "Sin casas" : n === 1 ? "1 casa" : `${n} casas`),
     withoutSecurity: "Sin Seguridad",
     caught: "Te atrapan",
     sections: (r) => [
@@ -213,14 +226,14 @@ const text = {
         title: "Ingresos e impuestos",
         parts: [
           `Una ronda termina cuando todos jugaron su turno. Entonces el banco le paga ${r.round_income} créditos a cada jugador, y cada propiedad le paga a su dueño.`,
-          `Cada ${r.tax_interval} rondas, después de cobrar tus ingresos, pagas impuestos por cada propiedad que tengas.`,
+          `Cada ${r.tax_interval} rondas, después de los ingresos y las cuotas de los centros comerciales, pagas impuestos por cada propiedad que tengas.`,
           `El impuesto es el ${r.property_tax_percent}% de lo que valen tus propiedades: el precio del terreno más lo que cuestan ahí sus construcciones. Las mejoras no cuentan.`,
         ],
       },
       {
         title: "Deudas",
         parts: [
-          "Si no puedes pagar tus impuestos, una renta, un pasaje, las reparaciones de un sabotaje o una multa, el banco cubre tu deuda con lo que tienes:",
+          "Si no puedes pagar tus impuestos, una renta, un pasaje, la cuota de un centro comercial, las reparaciones de un sabotaje o una multa, el banco cubre tu deuda con lo que tienes:",
           [
             `Primero vende tus construcciones, por el ${r.debt_sale_percent}% de lo que cuestan en ese terreno.`,
             `Si no alcanza, hipoteca tus propiedades, por el ${r.mortgage_percent}% de su precio.`,
@@ -235,20 +248,33 @@ const text = {
         parts: [
           `Cada propiedad tiene un nivel, que se muestra con 1 a 3 puntos. Por sí solo, el terreno paga ${r.land_income.join(" / ")} créditos por ronda, según el nivel. Estos son los precios:`,
           { table: "prices" },
+          "Todas las propiedades cobran renta a los rivales que llegan. Las terminales cobran su pasaje en vez de renta. Esta es la renta de las propiedades residenciales, según el nivel:",
+          { table: "residentialRents" },
+          `Las demás propiedades cobran el ${r.land_rent_percent}% de su precio, más ${r.buildings.House.rent} por cada casa. Un hotel cobra lo mismo en cualquier tipo de terreno.`,
           `El banco te compra una propiedad por el ${r.resale_percent}% de su precio y de lo que cuestan ahí sus construcciones.`,
         ],
       },
       {
         title: "Construcciones",
         parts: [
+          `Puedes construir desde la ronda ${r.build_first_round}. Cada construcción tarda de 1 a 3 rondas y está lista al empezar tu turno. Hasta entonces no tiene efecto, pero cuenta para tus impuestos y tus rivales pueden sabotearla.`,
           `En cada propiedad caben ${r.max_buildings} construcciones. El costo depende del terreno:`,
           { table: "buildings" },
           { icons: [
-            ["House", `Casa: los visitantes te pagan ${r.buildings.House.rent} de renta.`],
-            ["Store", `Tienda: te paga ${r.buildings.Store.income} por ronda.`],
-            ["Factory", `Fábrica: te paga ${r.buildings.Factory.income} por ronda e impulsa todas tus tiendas. Tus primeras 4 fábricas suman 10% cada una, las siguientes 4 suman 8%, las siguientes 4 suman 6%, y así hasta llegar a 0%.`],
-            ["AdministrativeBuilding", `Edificio administrativo: baja todos tus impuestos ${r.administrative_tax_percent}%. Cada edificio extra baja lo que queda.`],
+            ["House", `Casa: sube la renta. Tarda ${rounds(r.buildings.House.rounds)}.`],
+            ["Store", `Tienda: te paga ${r.buildings.Store.income} por ronda. Tarda ${rounds(r.buildings.Store.rounds)}.`],
+            ["Factory", `Fábrica: te paga ${r.buildings.Factory.income} por ronda e impulsa todas tus tiendas. Tus primeras 4 fábricas suman 10% cada una, las siguientes 4 suman 8%, las siguientes 4 suman 6%, y así hasta llegar a 0%. Tarda ${rounds(r.buildings.Factory.rounds)}.`],
+            ["AdministrativeBuilding", `Edificio administrativo: baja todos tus impuestos ${r.administrative_tax_percent}%. Cada edificio extra baja lo que queda. Tarda ${rounds(r.buildings.AdministrativeBuilding.rounds)}.`],
           ] },
+          "Con 4 construcciones terminadas del mismo tipo en una propiedad, puedes reemplazarlas por una más grande. Ocupa los 4 lugares:",
+          { icons: [
+            ["Hotel", `Hotel: 4 casas + ${r.buildings.Hotel.cost} créditos. Tarda ${rounds(r.buildings.Hotel.rounds)}.`],
+            ["Mall", `Centro comercial: 4 tiendas + ${r.buildings.Mall.cost} créditos. Tarda ${rounds(r.buildings.Mall.rounds)}.`],
+            ["Megafactory", `Megafábrica: 4 fábricas + ${r.buildings.Megafactory.cost} créditos. Tarda ${rounds(r.buildings.Megafactory.rounds)}.`],
+          ] },
+          `Mientras se construye la más grande, las 4 pequeñas siguen haciendo el ${r.upgrade_percent}% de lo que hacían.`,
+          `Un centro comercial terminado te paga ${r.buildings.Mall.income} por ronda, como 4 tiendas. Además, cada rival te paga ${r.buildings.Mall.fee} al final de cada ronda, esté donde esté. Tus fábricas aumentan las dos cosas.`,
+          `Una megafábrica terminada te paga ${r.buildings.Megafactory.income} por ronda y cuenta como 4 fábricas para el impulso.`,
         ],
       },
       {
@@ -273,13 +299,13 @@ const text = {
       {
         title: "Sabotaje",
         parts: [
-          `Desde la ronda ${r.sabotage_first_round} puedes contratar agentes en secreto contra una propiedad rival que tenga construcciones. En cada turno tienes un límite al azar de ${r.sabotages_per_turn[0]} a ${r.sabotages_per_turn[1]}. El primero cuesta ${r.sabotage_cost} créditos, y cada uno más en el mismo turno cuesta ${r.sabotage_cost_increase} más.`,
+          `Desde la ronda ${r.sabotage_first_round} puedes contratar agentes en secreto contra una propiedad rival que tenga construcciones. En cada turno tienes un límite al azar de ${r.sabotages_per_turn[0]} a ${r.sabotages_per_turn[1]}. Interrumpir cuesta ${r.sabotage_cost} créditos y dañar cuesta ${r.damage_cost}. Cada sabotaje que pides sube los dos ${r.sabotage_cost_increase} hasta que termina tu turno.`,
           `Ocurren después de ${r.sabotage_delay[0]} a ${r.sabotage_delay[1]} turnos de otros jugadores. Ni siquiera tú sabes exactamente cuándo.`,
           { icons: [
-            ["Disruption", `Interrumpir: las construcciones generan menos ingresos y renta durante ${r.disruption_rounds} rondas.`],
-            ["Damage", "Dañar: el dueño paga reparaciones, una parte de lo que cuestan las construcciones."],
+            ["Disruption", `Interrumpir: las construcciones generan menos ingresos, renta y cuotas durante ${r.disruption_rounds.join(" a ")} rondas, al azar. El efecto baja cada ronda. En 3 rondas, el recorte pasa de todo a dos tercios y luego a un tercio.`],
+            ["Damage", `Dañar: el dueño paga reparaciones, una parte de lo que cuestan las construcciones. Tardan ${rounds(r.repair_rounds)}, y mientras tanto las construcciones también ganan menos.`],
           ] },
-          "La Seguridad debilita los dos, y hace más fácil que te atrapen:",
+          "La Seguridad debilita los dos, y hace más fácil que te atrapen. Este es el recorte en la primera ronda, y lo que el dueño paga por reparaciones:",
           { table: "sabotage" },
           `Todos ven qué propiedad fue atacada, pero no quién lo hizo. Si atrapan a tus agentes, se sabe que fuiste tú y pagas una multa de ${r.sabotage_fine}.`,
         ],

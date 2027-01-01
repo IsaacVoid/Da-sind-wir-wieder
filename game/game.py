@@ -26,7 +26,7 @@ class Phase(Enum):
 
 class Sabotage(Enum):
     DISRUPTION = "Cut what the buildings on a property earn"
-    DAMAGE = "Make the owner pay for repairs"
+    DAMAGE = "Make the owner pay for repairs, and cut what the buildings earn meanwhile"
 
 
 @dataclass
@@ -71,6 +71,7 @@ class Action(Enum):
     DEBT_SALE = auto()
     MORTGAGE = auto()
     REDEEM = auto()
+    MALL_FEE = auto()
 
 
 class LogEntry(NamedTuple):
@@ -214,12 +215,19 @@ class Game:
         self._record(Action.BUY, self.current_player, property_)
 
     def build(self, property_: Property, building: type[Building]) -> None:
+        """Start a building. It gets one round closer to working each time its owner's turn starts."""
         self._require_own(property_)
+        if self.round < balance.BUILD_FIRST_ROUND:
+            raise IllegalAction(f"Building starts in round {balance.BUILD_FIRST_ROUND}")
         if not property_.can_build(building):
             raise IllegalAction("That building cannot be built there")
         cost = self.economy.build_cost_for(self.current_player, property_, building)
         self._spend(cost, Purchase.BUILDING)
-        property_.buildings.append(building())
+        if building.made_from:
+            property_.buildings.clear()  # It takes the place of all four.
+        new = building()
+        new.rounds_left = building.construction_rounds
+        property_.buildings.append(new)
         self._record(
             Action.BUILD, self.current_player, property_, detail=building.__name__
         )
@@ -232,6 +240,11 @@ class Game:
         property_.perks[perk] += 1
         if perk is not Perk.SECURITY:  # Rivals must not know about security.
             self._record(Action.PERK, self.current_player, property_, detail=perk.name)
+
+    def sabotage_cost_for(self, kind: Sabotage) -> int:
+        """Cost of the current player's next sabotage, before vouchers."""
+        extra = balance.DAMAGE_EXTRA_COST if kind is Sabotage.DAMAGE else 0
+        return self.sabotage_cost + extra
 
     def sabotage(self, property_: Property, kind: Sabotage) -> None:
         """Pay agents to attack another player's buildings some turns from now.
@@ -248,7 +261,7 @@ class Game:
             raise IllegalAction("You can sabotage only another player's property")
         if not property_.buildings:
             raise IllegalAction("There are no buildings to sabotage there")
-        self._spend(self.sabotage_cost, Purchase.SABOTAGE)
+        self._spend(self.sabotage_cost_for(kind), Purchase.SABOTAGE)
         self.sabotages_left -= 1
         self.sabotage_cost += balance.SABOTAGE_COST_INCREASE
         delay = self.rng.randint(*self.SABOTAGE_DELAY)
@@ -281,6 +294,9 @@ class Game:
     def _advance(self) -> None:
         if self._check_game_over():
             return
+        players = self._active_count()
+        for property_ in self.board.squares.values():
+            property_.finish_turn(players)
         self._strike()
         if self._check_game_over():
             return
@@ -295,6 +311,9 @@ class Game:
 
     def _start_turn(self, player: Player) -> None:
         self.current_player = player
+        for property_ in self.board.owned_by(player):
+            for building in property_.buildings:
+                building.rounds_left = max(0, building.rounds_left - 1)
         self.has_ridden = False
         self.sabotages_left = self.rng.randint(*self.SABOTAGES_PER_TURN)
         self.sabotage_cost = balance.SABOTAGE_COST
@@ -309,14 +328,25 @@ class Game:
                 player.boosted_rounds[property_type] = max(
                     0, player.boosted_rounds[property_type] - 1
                 )
-        for property_ in self.board.squares.values():
-            property_.finish_round()
+        self._collect_mall_fees(active)
+        if self._check_game_over():
+            return
         if self.round == self.tax_round:
             self._record(Action.TAX)
             for player in active:
                 self._charge(player, self.economy.tax_for(player))
                 player.has_higher_tax = False
         self.round += 1
+
+    def _collect_mall_fees(self, players: list[Player]) -> None:
+        for owner in players:
+            fee = self.economy.mall_fee_for(owner)
+            if not fee:
+                continue
+            self._record(Action.MALL_FEE, owner, amount=fee)
+            for rival in players:
+                if rival is not owner and not rival.bankrupt:
+                    owner.credits += self._charge(rival, fee)
 
     def _trigger_events(self) -> None:
         if self.rng.randrange(100) < balance.PERSONAL_EVENT_PERCENT:
@@ -353,18 +383,25 @@ class Game:
                     self.round, victim, property_, order.kind, saboteur if caught else None
                 )
             )
-            if order.kind is Sabotage.DISRUPTION:
-                property_.disrupt()
+            damaged = order.kind is Sabotage.DAMAGE
+            if damaged:
+                rounds = balance.REPAIR_ROUNDS
             else:
+                rounds = self.rng.randint(*balance.DISRUPTION_ROUNDS)
+            property_.disrupt(rounds, self._active_count())
+            if damaged:
                 self._charge(victim, property_.repair_cost)
             if caught:
                 self._charge(saboteur, balance.SABOTAGE_FINE)
 
     def _check_game_over(self) -> bool:
-        if sum(not p.bankrupt for p in self.players) <= 1:
+        if self._active_count() <= 1:
             self.phase = Phase.GAME_OVER
             return True
         return False
+
+    def _active_count(self) -> int:
+        return sum(not p.bankrupt for p in self.players)
 
     def _charge(self, player: Player, amount: int) -> int:
         """Collect a mandatory payment and return what the player could pay."""

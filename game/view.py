@@ -2,13 +2,24 @@
 
 from game import balance
 from game.board import Board, Position
-from game.buildings import AdministrativeBuilding, Factory, House, Store
+from game.buildings import (
+    AdministrativeBuilding,
+    Factory,
+    Hotel,
+    House,
+    Mall,
+    Megafactory,
+    Store,
+)
 from game.economy import Economy
-from game.game import EventReport, Game, LogEntry, Phase, SabotageReport
+from game.game import EventReport, Game, LogEntry, Phase, Sabotage, SabotageReport
 from game.player import Player, Purchase
-from game.properties import Perk, Property
+from game.properties import Perk, Property, Residential
 
-BUILDINGS = {b.__name__: b for b in (House, Store, Factory, AdministrativeBuilding)}
+BUILDINGS = {
+    b.__name__: b
+    for b in (House, Store, Factory, AdministrativeBuilding, Hotel, Mall, Megafactory)
+}
 LOG_LENGTH = 60
 
 
@@ -20,6 +31,16 @@ def public_rules() -> dict:
         "property_tax_percent": balance.TAX_PERCENT,
         "round_income": balance.ROUND_INCOME,
         "land_income": list(balance.PROPERTY_INCOME.values()),
+        "land_rent_percent": balance.LAND_RENT_PERCENT,
+        # A row for 0 to 4 houses and one for a hotel, with a column for each tier.
+        "residential_rents": [
+            *(
+                [base + base * percent // 100 for base in Residential.BASE_RENTS.values()]
+                for percent in Residential.HOUSES_RENT_PERCENT
+            ),
+            list(Property.HOTEL_RENTS.values()),
+        ],
+        "upgrade_percent": Property.UPGRADE_PERCENT,
         "resale_percent": balance.RESALE_PERCENT,
         "debt_sale_percent": Property.DEBT_SALE_PERCENT,
         "mortgage_percent": balance.MORTGAGE_PERCENT,
@@ -37,9 +58,17 @@ def public_rules() -> dict:
             for land, squares in Board.PROPERTY_COUNTS.items()
         },
         "buildings": {
-            name: {"rent": building.rent, "income": building.income}
+            name: {
+                "rent": building.rent,
+                "income": building.income,
+                "fee": building.fee,
+                "rounds": building.construction_rounds,
+                "size": building.size,
+                "cost": building.cost,
+            }
             for name, building in BUILDINGS.items()
         },
+        "build_first_round": balance.BUILD_FIRST_ROUND,
         "max_buildings": balance.MAX_BUILDINGS_PER_PROPERTY,
         "administrative_tax_percent": -Economy.ADMINISTRATIVE_TAX_CHANGE,
         "service_discount_percent": -Economy.SERVICE_BUILD_COST_CHANGE,
@@ -48,6 +77,7 @@ def public_rules() -> dict:
         "security_protection": Property.SECURITY_PROTECTION,
         "sabotage_first_round": balance.SABOTAGE_FIRST_ROUND,
         "sabotage_cost": balance.SABOTAGE_COST,
+        "damage_cost": balance.SABOTAGE_COST + balance.DAMAGE_EXTRA_COST,
         "sabotage_cost_increase": balance.SABOTAGE_COST_INCREASE,
         "sabotages_per_turn": Game.SABOTAGES_PER_TURN,
         "sabotage_delay": Game.SABOTAGE_DELAY,
@@ -55,6 +85,7 @@ def public_rules() -> dict:
         "caught_percent": balance.CAUGHT_PERCENT,
         "repair_percent": balance.REPAIR_PERCENT,
         "disruption_rounds": balance.DISRUPTION_ROUNDS,
+        "repair_rounds": balance.REPAIR_ROUNDS,
         "voucher_percent": balance.VOUCHER_PERCENT,
         "boost_percent": balance.EVENT_BOOST_PERCENT,
         "boost_rounds": balance.EVENT_BOOST_ROUNDS,
@@ -103,18 +134,24 @@ def view_for(game: Game, viewer: Player) -> dict:
 
 
 def _private(game: Game, viewer: Player, your_turn: bool) -> dict:
+    fees = [game.economy.mall_fee_for(player) for player in game.players]
     return {
         "credits": viewer.credits,
         "collateral": game.economy.collateral_for(viewer),
         "income": game.economy.income_for(viewer),
+        "mall_fees_due": sum(fees) - fees[game.players.index(viewer)],
+        "mall_fees_earned": fees[game.players.index(viewer)]
+        * sum(p is not viewer and not p.bankrupt for p in game.players),
         "tax": game.economy.tax_for(viewer),
         "higher_tax": viewer.has_higher_tax,
         "vouchers": {p.name: count for p, count in viewer.vouchers.items() if count},
         "boosts": {t.__name__: rounds for t, rounds in viewer.boosted_rounds.items() if rounds},
         "sabotages_left": game.sabotages_left if your_turn else 0,
-        "sabotage_cost": (
-            game.price_for(viewer, game.sabotage_cost, Purchase.SABOTAGE) if your_turn else None
-        ),
+        "sabotage_costs": {
+            kind.name: game.price_for(viewer, game.sabotage_cost_for(kind), Purchase.SABOTAGE)
+            for kind in Sabotage
+            if your_turn
+        },
     }
 
 
@@ -129,6 +166,8 @@ def _square(game: Game, viewer: Player, position: Position, property_: Property)
         "land_income": balance.PROPERTY_INCOME[property_.tier],
         "rent": game.economy.rent_for(property_) if property_.owner else 0,
         "buildings": [type(b).__name__ for b in property_.buildings],
+        # For each of the buildings above, in the same order. 0 means it is finished.
+        "construction": [b.rounds_left for b in property_.buildings],
         "perks": {
             perk.name: level
             for perk, level in property_.perks.items()
@@ -148,6 +187,11 @@ def _square(game: Game, viewer: Player, position: Position, property_: Property)
             if property_.can_build(building)
         }
     if yours:
+        square["rent_once_built"] = {
+            name: property_.rent_once_built(building)
+            for name, building in BUILDINGS.items()
+            if building.rent and property_.can_build(building)
+        }
         square["perk_costs"] = {
             perk.name: game.price_for(viewer, perk.cost, Purchase.PERK)
             for perk in Perk
