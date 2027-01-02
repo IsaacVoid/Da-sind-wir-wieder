@@ -6,7 +6,9 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 from game import balance
-from game.game import Phase
+from game.events import BonusMoney, Voucher
+from game.game import EventReport, Phase, Sabotage, SabotageReport
+from game.player import Purchase
 from game.properties import Residential
 from server import rooms
 from server.app import create_app
@@ -14,6 +16,16 @@ from server.rooms import MAX_MISSED_TURNS, TURN_SECONDS, Room, RoomError
 
 
 class RoomTest(unittest.TestCase):
+    def setUp(self):
+        # Random events stop the clock.
+        for name, value in (
+            ("PERSONAL_EVENT_PERCENT", 0),
+            ("GLOBAL_EVENT_ROLLS", (10**9, 10**9)),
+        ):
+            patcher = patch.object(balance, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
     def start(self, *names):
         room = Room()
         seats = [room.join(name) for name in names]
@@ -101,6 +113,34 @@ class RoomTest(unittest.TestCase):
         self.assertEqual(ana.missed_turns, 0)
         self.assertIs(room.game.current_player, room.game.players[1])
         self.assertEqual(room.deadline, 2 * TURN_SECONDS)
+
+    def test_clock_stops_while_everyone_sees_news(self):
+        room, (ana, ben) = self.start("Ana", "Ben")
+        game = room.game
+        report = SabotageReport(1, game.players[0], None, Sabotage.DAMAGE, None)
+        event = EventReport(1, BonusMoney(), game.players[0])
+        secret = EventReport(1, Voucher(Purchase.SABOTAGE), game.players[0])
+        one, two = 1.5 + 7, 1.5 + 2 * 7
+        # For each action: when, what it logs, until when the clock stops and the deadline.
+        for action, now, news, paused_until, deadline in (
+            ("roll", 20, [secret], 0, 90),
+            ("roll", 30, [event, event], 30 + two, 90 + two),
+            ("roll", 40, [report], 30 + two + one, 90 + two + one),
+            # The next turn starts while the news is still on screen.
+            ("end_turn", 50, [], 30 + two + one, 30 + two + one + TURN_SECONDS),
+            ("end_turn", 200, [report] * 5, 200 + 1.5 + 3 * 7, 200 + 1.5 + 3 * 7 + TURN_SECONDS),
+        ):
+            def act(news=news, ends=action == "end_turn"):
+                game.log.extend(news)
+                if ends:
+                    game.phase = Phase.ROLL
+                    game._advance()
+
+            with self.subTest(now=now), patch.object(game, action, act):
+                seat = room.seats[game.players.index(game.current_player)]
+                room.act(seat, {"action": action}, now)
+                self.assertEqual((room.paused_until, room.deadline), (paused_until, deadline))
+        self.assertFalse(room.tick(room.deadline - 1, True))
 
     def test_clock_pauses_while_nobody_is_connected(self):
         room, _ = self.start("Ana", "Ben")

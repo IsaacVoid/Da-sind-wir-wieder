@@ -47,12 +47,23 @@ class SabotageReport(NamedTuple):
     property: Property
     kind: Sabotage
     culprit: Player | None  # None when the saboteur was not caught.
+    # The defaults cover games saved before reports had these.
+    rounds: int | None = None  # How long the buildings earn less.
+    repairs: int | None = None  # For the victim only, because it gives their security away.
 
 
 class EventReport(NamedTuple):
     round: int
     event: RandomEvent
-    player: Player | None  # Who it affects and may see it. None means everyone.
+    player: Player | None  # Who it affects. None means everyone.
+
+    @property
+    def secret(self) -> bool:
+        """Whether only the affected player may know about it."""
+        return self.player is not None and not self.event.public
+
+    def visible_to(self, viewer: Player) -> bool:
+        return not self.secret or self.player is viewer
 
 
 class Action(Enum):
@@ -379,19 +390,19 @@ class Game:
             if property_.owner is not victim or not property_.buildings:
                 continue
             caught = self.rng.randrange(100) < property_.caught_percent
+            culprit = saboteur if caught else None
+            if order.kind is Sabotage.DAMAGE:
+                rounds, repairs = balance.REPAIR_ROUNDS, property_.repair_cost
+            else:
+                rounds, repairs = self.rng.randint(*balance.DISRUPTION_ROUNDS), None
             self.log.append(
                 SabotageReport(
-                    self.round, victim, property_, order.kind, saboteur if caught else None
+                    self.round, victim, property_, order.kind, culprit, rounds, repairs
                 )
             )
-            damaged = order.kind is Sabotage.DAMAGE
-            if damaged:
-                rounds = balance.REPAIR_ROUNDS
-            else:
-                rounds = self.rng.randint(*balance.DISRUPTION_ROUNDS)
             property_.disrupt(rounds, self._active_count())
-            if damaged:
-                self._charge(victim, property_.repair_cost)
+            if repairs:
+                self._charge(victim, repairs)
             if caught:
                 self._charge(saboteur, balance.SABOTAGE_FINE)
 

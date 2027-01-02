@@ -278,8 +278,27 @@ dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
 #toasts { position: fixed; z-index: 10; bottom: .8rem; left: 50%; width: min(92vw, 420px); transform: translateX(-50%); display: grid; gap: .4rem; pointer-events: none; }
 .toast.news { align-items: center; }
 .toast { padding: .7rem 1rem; border-radius: 10px; background: var(--ink); color: var(--on-ink); box-shadow: 0 4px 14px #0005; }
-.toast.error, .toast.sabotage, .toast.debt, .toast.out { background: var(--accent); color: #fff; }
-.toast.event { background: var(--event); color: #fff; }
+.toast.error, .toast.debt, .toast.out { background: var(--accent); color: #fff; }
+
+/* Two bars next to the time while news stops the clock. */
+.paused::before { content: ""; display: inline-block; width: .65em; height: .75em; margin-right: .4em; border: solid currentColor; border-width: 0 .2em; }
+
+/* A random event or a sabotage, over the game for a few seconds */
+#events { position: fixed; z-index: 11; inset: 0; display: grid; place-items: center; padding: 1rem; pointer-events: none; }
+.event-popup { position: relative; overflow: hidden; width: min(100%, 360px); padding: 1.2rem 1.2rem 1.4rem; border: 2px solid #fff; border-radius: 16px; background: var(--event); color: #fff; text-align: center; box-shadow: 0 10px 40px #000a; pointer-events: auto; cursor: pointer; animation: pop .25s ease-out; }
+.event-popup p { margin: .5rem 0 0; }
+.event-popup .label { margin: 0 0 .5rem; color: #fff; font-weight: 600; }
+.event-popup > :is(img, .glyph) { width: 4rem; height: 4rem; }
+.event-popup.sabotage { background: var(--accent); }
+.sabotage .label { display: inline-block; padding: .2rem .8rem; border-radius: 4px; background: #fff; color: #8f2c1c; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.event-popup.sabotage > .glyph { display: block; margin: .2rem auto .5rem; }
+.event-popup .effect { font-weight: 700; }
+.event-popup .effect::first-letter { text-transform: uppercase; }
+.event-popup button { display: block; width: auto; margin: .9rem auto 0; padding-inline: 1.5rem; border-color: #fff; background: transparent; color: #fff; }
+.time-left { position: absolute; left: 0; bottom: 0; width: 100%; height: 5px; background: #ffd166; transform-origin: left; animation: time-left linear forwards; }
+@keyframes pop { from { opacity: 0; transform: scale(.85); } }
+@keyframes time-left { to { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { .event-popup, .time-left { animation: none; } .time-left { display: none; } }
 
 @media (min-width: 900px) {
   .game {

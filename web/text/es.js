@@ -178,8 +178,54 @@ const text = {
     SABOTAGE: (e) =>
       `¡Sabotaje! ${e.detail === "DAMAGE" ? "Daños" : "Interrupción"} en ${e.where}, de ${e.who}. ` +
       (e.culprit ? `Atraparon a ${e.culprit}.` : "No atraparon a nadie."),
-    EVENT: (e, rules) => `${e.personal ? "Solo para ti" : "Para todos"}: ${text.event[e.event](e.detail, rules)}`,
+    EVENT: (e, rules) => `${text.eventFor(e)}: ${text.event[e.event](e.detail, rules)}`,
   },
+  eventFor: ({ who, yours, secret }) => (!who ? "Para todos" : secret ? "Solo para ti, en secreto" : yours ? "Para ti" : `Para ${who}`),
+  eventNews: {
+    Voucher: [
+      { title: "Un favor pendiente", message: "Un viejo amigo te debe una y te ofrece un precio especial." },
+      { title: "Liquidación total", message: "Alguien necesita vender rápido, y el precio acaba de bajar." },
+      { title: "Buenos contactos", message: "Unas palabras con la persona indicada consiguen un mejor trato." },
+    ],
+    IncomeBoost: [
+      { title: "El negocio va viento en popa", message: "La demanda se dispara y el dinero no deja de entrar." },
+      { title: "En primera plana", message: "Un artículo lleno de elogios tiene a toda la ciudad hablando." },
+      { title: "Visitantes por todas partes", message: "Un gran festival llena las calles, y todos gastan." },
+    ],
+    BonusMoney: [
+      { title: "Un regalo del banco", message: "El banco tuvo un gran año y reparte sus ganancias." },
+      { title: "Un viejo error", message: "El banco encontró un error en sus cuentas y devuelve el dinero." },
+      { title: "Feliz aniversario", message: "El banco cumple 100 años y lo celebra con dinero." },
+    ],
+    HigherTax: [
+      { title: "Inspección fiscal", message: "Hacienda encontró algunas sorpresas en las cuentas." },
+      { title: "Nuevo alcalde, nuevas cuentas", message: "El ayuntamiento necesita dinero y sabe dónde encontrarlo." },
+      { title: "Un hueco en el presupuesto", message: "El puente nuevo costó el doble de lo previsto." },
+    ],
+    Repairs: [
+      { title: "Daños por la tormenta", message: "Una tormenta azotó la ciudad anoche y dejó techos rotos." },
+      { title: "Tuberías rotas", message: "Las tuberías viejas no aguantaron, y hay agua por todas partes." },
+      { title: "Tembló la tierra", message: "Un pequeño terremoto dejó grietas en las paredes." },
+    ],
+  },
+  sabotageNews: {
+    DISRUPTION: [
+      { title: "Apagón", message: (e) => `Alguien cortó la luz en ${e.where}, de ${e.who}.` },
+      { title: "Los trabajadores se van", message: (e) => `Un extraño rumor dejó vacío el terreno ${e.where}, de ${e.who}.` },
+      { title: "Nadie puede entrar", message: (e) => `Durante la noche, alguien cambió todas las cerraduras en ${e.where}, de ${e.who}.` },
+    ],
+    DAMAGE: [
+      { title: "Explosión en la noche", message: (e) => `Un fuerte estallido sacudió ${e.where}, de ${e.who}.` },
+      { title: "Incendio sospechoso", message: (e) => `Las llamas aparecieron en ${e.where}, de ${e.who}.` },
+      { title: "Excavadora sin control", message: (e) => `Una excavadora sin conductor chocó en ${e.where}, de ${e.who}.` },
+    ],
+  },
+  breakingNews: "Última hora",
+  sabotageResult: {
+    DISRUPTION: (e) => `Sus construcciones ganan menos durante ${rounds(e.rounds)}.`,
+    DAMAGE: (e) => `${e.repairs == null ? `${e.who} tiene que pagar las reparaciones` : `Las reparaciones te cuestan ${e.repairs}`}, y las construcciones de ahí ganan menos durante ${rounds(e.rounds)}.`,
+  },
+  sabotageCulprit: (e, r) => (e.culprit ? `Atraparon a ${e.culprit}, que tiene que pagar una multa de ${r.sabotage_fine}.` : "No atraparon a nadie."),
   event: {
     Voucher: (kind, r) => `${r.voucher_percent}% de descuento en la próxima compra de este tipo: ${text.voucher[kind]}.`,
     IncomeBoost: (type, r) => `los terrenos de tipo ${text.type[type]} ganan ${r.boost_percent}% más durante ${rounds(r.boost_rounds)}.`,
@@ -218,7 +264,7 @@ const text = {
             "Si la casilla es de un rival, pagas su renta o su pasaje.",
             "Compra la casilla en la que estás, si no tiene dueño.",
             "Después de tirar, antes o después de moverte, puedes construir, mejorar o vender cualquiera de tus propiedades, y sabotear a tus rivales.",
-            `Termina tu turno. Tienes ${r.turn_seconds} segundos para todo. Después, el juego lo termina por ti, y si pierdes ${r.max_missed_turns} turnos seguidos quedas fuera.`,
+            `Termina tu turno. Tienes ${r.turn_seconds} segundos para todo. El reloj se detiene mientras todos ven una noticia. Cuando se acaba el tiempo, el juego lo termina por ti, y si pierdes ${r.max_missed_turns} turnos seguidos quedas fuera.`,
           ],
         ],
       },
@@ -307,13 +353,13 @@ const text = {
           ] },
           "La Seguridad debilita los dos, y hace más fácil que te atrapen. Este es el recorte en la primera ronda, y lo que el dueño paga por reparaciones:",
           { table: "sabotage" },
-          `Todos ven qué propiedad fue atacada, pero no quién lo hizo. Si atrapan a tus agentes, se sabe que fuiste tú y pagas una multa de ${r.sabotage_fine}.`,
+          `Cuando ocurre, una noticia muestra a todos qué propiedad fue atacada, pero no quién lo hizo. Si atrapan a tus agentes, se sabe que fuiste tú y pagas una multa de ${r.sabotage_fine}.`,
         ],
       },
       {
         title: "Eventos al azar",
         parts: [
-          "Al tirar los dados puede ocurrir una sorpresa. Algunas son solo para ti y otras afectan a todos.",
+          "Al tirar los dados puede ocurrir una sorpresa. Algunas te afectan solo a ti y otras afectan a todos. Todos los jugadores ven cada una en pantalla durante unos segundos, excepto un descuento que recibes solo tú.",
           { icons: [
             ["Voucher", `Descuento: ${r.voucher_percent}% menos en tu próxima propiedad, construcción, mejora o sabotaje. Se usa automáticamente.`],
             ["IncomeBoost", `Impulso: un tipo de propiedad gana ${r.boost_percent}% más durante ${r.boost_rounds} rondas.`],
@@ -326,7 +372,7 @@ const text = {
       {
         title: "Qué pueden ver tus rivales",
         parts: [
-          "Ven dónde estás, qué tienes y qué construyes. Nunca ven tus créditos, tus descuentos, tus niveles de Seguridad, tus eventos personales ni los sabotajes que contratas.",
+          "Ven dónde estás, qué tienes, qué construyes y los eventos al azar que te ocurren. Nunca ven tus créditos, tus descuentos, tus niveles de Seguridad ni los sabotajes que contratas.",
         ],
       },
     ],

@@ -103,7 +103,7 @@ def view_for(game: Game, viewer: Player) -> dict:
     visible = [
         entry
         for entry in game.log
-        if not isinstance(entry, EventReport) or entry.player in (None, viewer)
+        if not isinstance(entry, EventReport) or entry.visible_to(viewer)
     ]
     return {
         "round": game.round,
@@ -126,7 +126,7 @@ def view_for(game: Game, viewer: Player) -> dict:
         ],
         # Numbered by what this player sees, so gaps cannot reveal hidden entries.
         "log": [
-            {"id": number, **_log_entry(game, entry)}
+            {"id": number, **_log_entry(game, viewer, entry)}
             for number, entry in list(enumerate(visible))[-LOG_LENGTH:]
         ],
         "rules": public_rules(),
@@ -204,7 +204,9 @@ def _square(game: Game, viewer: Player, position: Position, property_: Property)
     return square
 
 
-def _log_entry(game: Game, entry: LogEntry | SabotageReport | EventReport) -> dict:
+def _log_entry(
+    game: Game, viewer: Player, entry: LogEntry | SabotageReport | EventReport
+) -> dict:
     def index(player: Player | None) -> int | None:
         return None if player is None else game.players.index(player)
 
@@ -219,6 +221,8 @@ def _log_entry(game: Game, entry: LogEntry | SabotageReport | EventReport) -> di
             "position": position(entry.property),
             "detail": entry.kind.name,
             "culprit": index(entry.culprit),
+            "rounds": entry.rounds,
+            "repairs": entry.repairs if entry.victim is viewer else None,
         }
     if isinstance(entry, EventReport):
         return {
@@ -227,6 +231,7 @@ def _log_entry(game: Game, entry: LogEntry | SabotageReport | EventReport) -> di
             "player": index(entry.player),
             "event": type(entry.event).__name__,
             "detail": entry.event.detail,
+            "secret": entry.secret,
         }
     return {
         "kind": entry.action.name,

@@ -178,8 +178,56 @@ const text = {
     SABOTAGE: (e) =>
       `Sabotage! ${e.detail === "DAMAGE" ? "Damage at" : "Disruption at"} ${e.where}, owned by ${e.who}. ` +
       (e.culprit ? `Caught: ${e.culprit}.` : "Nobody was caught."),
-    EVENT: (e, rules) => `${e.personal ? "Just for you" : "For everyone"}: ${text.event[e.event](e.detail, rules)}`,
+    EVENT: (e, rules) => `${text.eventFor(e)}: ${text.event[e.event](e.detail, rules)}`,
   },
+  eventFor: ({ who, yours, secret }) => (!who ? "For everyone" : secret ? "Just for you, in secret" : yours ? "For you" : `For ${who}`),
+  // The popup shows one version of these above what the event or sabotage does.
+  eventNews: {
+    Voucher: [
+      { title: "A favor to collect", message: "An old friend owes you one and offers a special price." },
+      { title: "Everything must go", message: "Someone needs to sell fast, and the price just dropped." },
+      { title: "The right contacts", message: "A quiet word with the right person gets a better deal." },
+    ],
+    IncomeBoost: [
+      { title: "Business is booming", message: "Demand is soaring and the money keeps coming in." },
+      { title: "Front-page story", message: "A glowing article has the whole city talking." },
+      { title: "Visitors everywhere", message: "A big festival fills the streets, and everyone is spending." },
+    ],
+    BonusMoney: [
+      { title: "A gift from the bank", message: "The bank had a great year and is sharing its profits." },
+      { title: "An old mistake", message: "The bank found an error in its books and is paying it back." },
+      { title: "Happy anniversary", message: "The bank turns 100 today and is celebrating with cash." },
+    ],
+    HigherTax: [
+      { title: "Tax inspection", message: "The tax office has found a few surprises in the books." },
+      { title: "New mayor, new bills", message: "City hall needs money and knows where to find it." },
+      { title: "A hole in the budget", message: "The new bridge cost twice as much as planned." },
+    ],
+    Repairs: [
+      { title: "Storm damage", message: "A storm hit the city overnight and left broken roofs behind." },
+      { title: "Burst pipes", message: "Old pipes gave way, and there is water everywhere." },
+      { title: "The ground shook", message: "A small earthquake left cracks in the walls." },
+    ],
+  },
+  sabotageNews: {
+    DISRUPTION: [
+      { title: "Lights out", message: (e) => `Someone cut the power at ${e.where}, owned by ${e.who}.` },
+      { title: "Workers walk out", message: (e) => `A strange rumor emptied ${e.where}, owned by ${e.who}.` },
+      { title: "Locked out", message: (e) => `Overnight, someone changed every lock at ${e.where}, owned by ${e.who}.` },
+    ],
+    DAMAGE: [
+      { title: "Explosion in the night", message: (e) => `A loud blast shook ${e.where}, owned by ${e.who}.` },
+      { title: "Suspicious fire", message: (e) => `Flames broke out at ${e.where}, owned by ${e.who}.` },
+      { title: "Runaway bulldozer", message: (e) => `A bulldozer with no driver crashed into ${e.where}, owned by ${e.who}.` },
+    ],
+  },
+  breakingNews: "Breaking news",
+  // Only the victim gets to know what the repairs cost.
+  sabotageResult: {
+    DISRUPTION: (e) => `The buildings there earn less for ${rounds(e.rounds)}.`,
+    DAMAGE: (e) => `${e.repairs == null ? `${e.who} has to pay for repairs` : `Repairs cost you ${e.repairs}`}, and the buildings there earn less for ${rounds(e.rounds)}.`,
+  },
+  sabotageCulprit: (e, r) => (e.culprit ? `${e.culprit} was caught and has to pay a fine of ${r.sabotage_fine}.` : "Nobody was caught."),
   event: {
     Voucher: (kind, r) => `${r.voucher_percent}% off the next ${text.voucher[kind]}.`,
     IncomeBoost: (type, r) => `${text.type[type]} land earns ${r.boost_percent}% more for ${r.boost_rounds} rounds.`,
@@ -220,7 +268,7 @@ const text = {
             "If the square belongs to a rival, you pay its rent or fare.",
             "Buy the square you are on, if nobody owns it.",
             "After rolling, before or after you move, you can build on, upgrade or sell any property you own, and sabotage rivals.",
-            `End your turn. You have ${r.turn_seconds} seconds for all of it. After that the game finishes your turn for you, and after ${r.max_missed_turns} missed turns in a row you are out.`,
+            `End your turn. You have ${r.turn_seconds} seconds for all of it. The clock stops while everyone sees news. When time runs out, the game finishes your turn for you, and after ${r.max_missed_turns} missed turns in a row you are out.`,
           ],
         ],
       },
@@ -309,13 +357,13 @@ const text = {
           ] },
           "Security weakens both, and makes it easier to catch you. This is the cut in the first round, and what the owner pays for repairs:",
           { table: "sabotage" },
-          `Everyone sees what was hit, but not who did it. If your agents are caught, you are named and pay a fine of ${r.sabotage_fine}.`,
+          `When it strikes, a news report shows everyone what was hit, but not who did it. If your agents are caught, you are named and pay a fine of ${r.sabotage_fine}.`,
         ],
       },
       {
         title: "Random events",
         parts: [
-          "Rolling the dice can set off a surprise. Some are just for you, and others affect everyone.",
+          "Rolling the dice can set off a surprise. Some affect only you, and others affect everyone. All players see each one on screen for a few seconds, except a voucher that only you get.",
           { icons: [
             ["Voucher", `Voucher: ${r.voucher_percent}% off your next property, building, perk or sabotage. It is used automatically.`],
             ["IncomeBoost", `Boost: one type of property earns ${r.boost_percent}% more for ${r.boost_rounds} rounds.`],
@@ -328,7 +376,7 @@ const text = {
       {
         title: "What rivals can see",
         parts: [
-          "They see where you are, what you own and what you build. They never see your credits, vouchers, Security levels, personal events or the sabotages you order.",
+          "They see where you are, what you own, what you build and the random events that happen to you. They never see your credits, vouchers, Security levels or the sabotages you order.",
         ],
       },
     ],

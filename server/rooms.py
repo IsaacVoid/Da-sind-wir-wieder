@@ -4,7 +4,7 @@ import secrets
 from random import Random
 
 from game.board import Position
-from game.game import Game, Phase, Sabotage
+from game.game import EventReport, Game, Phase, Sabotage, SabotageReport
 from game.player import Player
 from game.properties import Perk
 from game.view import BUILDINGS, view_for
@@ -14,6 +14,9 @@ MAX_PLAYERS = 4
 MAX_NAME_LENGTH = 16
 TURN_SECONDS = 90
 MAX_MISSED_TURNS = 3
+NEWS_SECONDS = 7  # How long the page shows each random event or sabotage.
+MAX_NEWS = 3  # The page shows only the last ones of those that arrive together.
+NEWS_DELAY_SECONDS = 1.5  # The dice land first, and the view takes a moment to arrive.
 CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ"
 # Each one is a drawing in web/icons.
 PIECES = (
@@ -48,6 +51,9 @@ class Seat:
 
 
 class Room:
+    # The clock stands still until then. The default also covers rooms saved before it paused.
+    paused_until = 0.0
+
     def __init__(self) -> None:
         self.code = "".join(secrets.choice(CODE_LETTERS) for _ in range(5))
         self.seats: list[Seat] = []
@@ -85,12 +91,14 @@ class Room:
     def act(self, seat: Seat, message: dict, now: float) -> None:
         """Carry out what a player asked for."""
         action = message.get("action")
+        logged = len(self.game.log) if self.game else 0
         if self.game is None:
             self._act_in_lobby(seat, action, message)
         else:
             self._act_in_game(seat, action, message)
             seat.missed_turns = 0
         self._restart_clock_on_new_turn(now)
+        self._pause_for_news(logged, now)
 
     def tick(self, now: float, anyone_connected: bool) -> bool:
         """Play for a player who ran out of time. Returns whether anything changed."""
@@ -101,12 +109,14 @@ class Room:
             self.deadline = None
             return changed
         if self.deadline is None:
-            self.deadline = now + TURN_SECONDS
+            self._start_clock(now)
             return True
         if now < self.deadline:
             return False
+        logged = len(self.game.log)
         self._play_for_absent_player()
         self._restart_clock_on_new_turn(now)
+        self._pause_for_news(logged, now)
         return True
 
     def view(self, seat: Seat, connected: set[str]) -> dict:
@@ -120,8 +130,11 @@ class Room:
             "can_start": seat is self.seats[0] and len(self.seats) >= MIN_PLAYERS,
             "max_players": MAX_PLAYERS,
             "pieces": PIECES,
+            "news_seconds": NEWS_SECONDS,
+            "max_news": MAX_NEWS,
             "game": None,
             "deadline": None,
+            "paused_until": self.paused_until,
         }
         if self.game:
             view["game"] = view_for(self.game, self._player(seat))
@@ -221,4 +234,27 @@ class Room:
         turn = self.game.round, self.game.current_player
         if turn != self._turn:
             self._turn = turn
-            self.deadline = now + TURN_SECONDS
+            self._start_clock(now)
+
+    def _start_clock(self, now: float) -> None:
+        # News from the turn before can still be on screen.
+        self.deadline = max(now, self.paused_until) + TURN_SECONDS
+
+    def _pause_for_news(self, logged: int, now: float) -> None:
+        """Stop the clock while the page shows what was logged after the first entries.
+
+        A secret event does not stop it, because rivals would notice.
+        """
+        if self.game is None:
+            return
+        news = sum(
+            isinstance(entry, SabotageReport)
+            or (isinstance(entry, EventReport) and not entry.secret)
+            for entry in self.game.log[logged:]
+        )
+        if not news:
+            return
+        start = max(now, self.paused_until)
+        self.paused_until = start + NEWS_DELAY_SECONDS + min(news, MAX_NEWS) * NEWS_SECONDS
+        if self.deadline is not None:
+            self.deadline += self.paused_until - start

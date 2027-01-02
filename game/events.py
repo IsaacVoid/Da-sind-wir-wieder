@@ -14,6 +14,7 @@ class RandomEvent(ABC):
     """Something that happens to one player, or to all of them at once."""
 
     weight: ClassVar[int]  # How often it is drawn compared with the others.
+    public: ClassVar[bool] = True  # Whether rivals see it when it affects one player.
 
     @classmethod
     def can_happen(cls, properties: list[Property]) -> bool:
@@ -37,6 +38,7 @@ class RandomEvent(ABC):
 
 class Voucher(RandomEvent):
     weight = 25
+    public = False  # One for sabotage would give a saboteur away.
 
     def __init__(self, purchase: Purchase) -> None:
         self.purchase = purchase

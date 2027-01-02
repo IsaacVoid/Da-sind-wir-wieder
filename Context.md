@@ -164,7 +164,7 @@ A disruption fades in equal steps each round. Without security, the cuts are:
 
 The owner pays for damage at once, but the repairs take 1 round. Until they are done, the buildings are disrupted like in round 1 of the table. One round of a sabotage is one turn of each player, counted from the moment it strikes, so it always covers one income.
 
-Every player learns which property was hit and how. The saboteur stays anonymous unless they are caught. A caught saboteur is named and pays the bank a fine of 200 credits, but the sabotage still takes effect.
+Every player learns which property was hit and how. The saboteur stays anonymous unless they are caught. A caught saboteur is named and pays the bank a fine of 200 credits, but the sabotage still takes effect. A news popup reports all of this to every player for 7 seconds. Only the victim sees what the repairs cost, because the amount would reveal their Security level.
 
 Security counts when the agents strike. Buying it later does not shorten or weaken a disruption.
 
@@ -172,8 +172,12 @@ Security counts when the agents strike. Buying it later does not shorten or weak
 
 Players do not see the chance or the counter behind these events, only the events themselves.
 
-- A personal event affects the player who rolled. Each roll has a 10% chance of one, and only that player sees it.
+- A personal event affects the player who rolled. Each roll has a 10% chance of one. Every player sees it, except a voucher, which stays secret because one for sabotage would give a saboteur away.
 - A global event affects every player. A counter of everyone's rolls sets one off after 10 to 20 rolls, then starts again with a new random number.
+
+A popup shows each event for 7 seconds, once the dice land. It names who is affected, and a player can close it sooner. Each event, and each type of sabotage, has three versions of its message. Every player sees the same one.
+
+The turn clock of the online game stops while events and sabotage news are on screen, even if a player closes them sooner. It keeps running for a secret voucher, because rivals would notice the pause.
 
 | Event | Effect | Share of events |
 | --- | --- | --- |

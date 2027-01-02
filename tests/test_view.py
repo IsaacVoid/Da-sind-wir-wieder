@@ -2,9 +2,11 @@ import copy
 import json
 import unittest
 from random import Random
+from unittest.mock import patch
 
 from game.board import Position
 from game.buildings import House
+from game.events import BonusMoney, Voucher
 from game.game import Game, IllegalAction, Phase, Sabotage
 from game.player import Purchase
 from game.properties import Perk, Residential
@@ -72,13 +74,44 @@ class ViewTest(unittest.TestCase):
         game.add_perk(homes[0], Perk.SECURITY)
         self.assertEqual(view_for(game, ben), before)
 
-    def test_personal_events_reach_only_their_player(self):
+    def test_only_the_victim_sees_what_sabotage_repairs_cost(self):
         game = Game(["Ana", "Ben"], Random(1))
         ana, ben = game.players
-        game._run_event([ana], ana)
-        game._run_event([ana, ben], None)
-        self.assertEqual(len(view_for(game, ana)["log"]), 2)
-        self.assertEqual(len(view_for(game, ben)["log"]), 1)
+        home = next(p for p in game.board.squares.values() if isinstance(p, Residential))
+        home.owner, home.buildings = ben, [House(), House()]  # They cost 75 each here.
+        game.round, game.phase = 4, Phase.MANAGE
+        game.sabotage(home, Sabotage.DAMAGE)
+        for order in game._sabotage_orders:
+            order.turns_left = 1
+        for _ in range(2):
+            game.phase = Phase.MANAGE
+            game.end_turn()
+        reports = [
+            next(e for e in view_for(game, viewer)["log"] if e["kind"] == "SABOTAGE")
+            for viewer in (ana, ben)
+        ]
+        self.assertEqual([(r["rounds"], r["repairs"]) for r in reports], [(1, None), (1, 75)])
+
+    def test_rivals_see_every_event_but_a_personal_voucher(self):
+        game = Game(["Ana", "Ben"], Random(1))
+        ana, ben = game.players
+        for event, recipient in (
+            (BonusMoney(), ana),
+            (Voucher(Purchase.SABOTAGE), ana),
+            (Voucher(Purchase.PERK), None),
+        ):
+            with patch("game.game.draw_event", return_value=event):
+                game._run_event([ana] if recipient else [ana, ben], recipient)
+
+        def seen(viewer):
+            log = view_for(game, viewer)["log"]
+            return [(e["id"], e["event"], e["player"], e["secret"]) for e in log]
+
+        self.assertEqual(
+            seen(ana),
+            [(0, "BonusMoney", 0, False), (1, "Voucher", 0, True), (2, "Voucher", None, False)],
+        )
+        self.assertEqual(seen(ben), [(0, "BonusMoney", 0, False), (1, "Voucher", None, False)])
 
     def test_shown_prices_are_the_prices_paid(self):
         for seed in range(20):

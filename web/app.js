@@ -3,6 +3,7 @@ import { chooseLanguage, language, languages, text } from "./text.js";
 const app = document.querySelector("#app");
 const toasts = document.querySelector("#toasts");
 const rulesPage = document.querySelector("#rules");
+const popups = document.querySelector("#events");
 
 let view = null; // The latest view from the server.
 let socket = null;
@@ -128,16 +129,65 @@ function announceNews() {
   if (!log) return;
   if (lastLogId !== null) {
     for (const entry of log) {
-      if (entry.id > lastLogId && ["EVENT", "SABOTAGE", "DEBT", "OUT"].includes(entry.kind)) {
+      if (entry.id > lastLogId && ["DEBT", "OUT"].includes(entry.kind)) {
         toast([newsIcon(entry), describe(entry)], `news ${entry.kind.toLowerCase()}`);
       }
     }
+    // A phone waking up skips the older ones it missed.
+    announceEvents(log.filter(({ id, kind }) => id > lastLogId && ["EVENT", "SABOTAGE"].includes(kind)).slice(-view.max_news));
     // Only the newest, so that a phone waking up does not replay every payment it missed.
     const payment = log.findLast(({ id, kind, amount }) => id > lastLogId && ["RENT", "RIDE"].includes(kind) && amount > 0);
     if (payment) setTimeout(showPayment, trips.get(payment.player)?.duration ?? 0, payment);
   }
   lastLogId = log.at(-1)?.id ?? -1;
 }
+
+// --- Random events and sabotage news ---------------------------------------
+
+const eventQueue = [];
+let eventTimer = null; // Runs while a popup is open or about to open.
+
+function announceEvents(entries) {
+  eventQueue.push(...entries);
+  // A roll sets off random events, so the dice land first.
+  const wait = entries[0]?.kind === "EVENT" ? ROLL_MS[1] : 0;
+  if (entries.length && !eventTimer) eventTimer = setTimeout(nextEvent, wait);
+}
+
+// Every player sees the same version, so it depends only on what all of them know.
+const pickVersion = (versions, { round, player, position }) =>
+  versions[(round + (player ?? -1) + 1 + (position ? position[0] + position[1] : 0)) % versions.length];
+
+function nextEvent() {
+  clearTimeout(eventTimer);
+  eventTimer = null;
+  popups.replaceChildren();
+  if (!view?.game) eventQueue.length = 0;
+  const entry = eventQueue.shift();
+  if (!entry) return;
+  const duration = view.news_seconds * 1000; // The server stops the clock for as long.
+  eventTimer = setTimeout(nextEvent, duration);
+  const { rules } = view.game;
+  const sabotage = entry.kind === "SABOTAGE";
+  const details = named(entry);
+  const { title, message } = pickVersion(sabotage ? text.sabotageNews[entry.detail] : text.eventNews[entry.event], entry);
+  // The rules page covers everything outside it.
+  (rulesPage.open ? rulesPage : document.body).append(popups);
+  popups.append(
+    el("div", { class: sabotage ? "event-popup sabotage" : "event-popup", onclick: nextEvent },
+      el("p", { class: "label" }, sabotage ? text.breakingNews : text.eventFor(details)),
+      newsIcon(entry),
+      el("h2", {}, title),
+      el("p", {}, sabotage ? message(details) : message),
+      el("p", { class: "effect" }, sabotage ? text.sabotageResult[entry.detail](details) : text.event[entry.event](entry.detail, rules)),
+      sabotage && el("p", {}, text.sabotageCulprit(details, rules)),
+      el("button", { type: "button" }, text.handbook.close),
+      el("span", { class: "time-left", style: `animation-duration: ${duration}ms` }),
+    ),
+  );
+}
+
+rulesPage.addEventListener("close", () => document.body.append(popups));
 
 // --- Moving pieces ---------------------------------------------------------
 
@@ -822,17 +872,19 @@ function newsIcon({ kind, event, detail }) {
   return null;
 }
 
-function describe(entry) {
-  const { players, rules } = view.game;
-  const nameOf = (index) => (index == null ? null : players[index].name);
-  return text.log[entry.kind]({
+// The entry with names in place of the numbers of players and squares.
+function named(entry) {
+  const nameOf = (index) => (index == null ? null : view.game.players[index].name);
+  return {
     ...entry,
     who: nameOf(entry.player),
     where: entry.position && place(squareAt(entry.position)),
     culprit: nameOf(entry.culprit),
-    personal: entry.player != null,
-  }, rules);
+    yours: entry.player === view.game.you,
+  };
 }
+
+const describe = (entry) => text.log[entry.kind](named(entry), view.game.rules);
 
 function logCard() {
   const entries = [...view.game.log].reverse();
@@ -856,8 +908,11 @@ function logCard() {
 function updateClock() {
   const clock = document.querySelector("#clock");
   if (!clock) return;
-  const left = view?.deadline ? Math.max(0, Math.ceil(view.deadline - clockOffset - Date.now() / 1000)) : null;
+  const now = Date.now() / 1000 + clockOffset;
+  const paused = Boolean(view?.deadline) && now < view.paused_until;
+  const left = view?.deadline ? Math.max(0, Math.ceil(view.deadline - (paused ? view.paused_until : now))) : null;
   clock.textContent = left === null ? "" : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+  clock.classList.toggle("paused", paused);
   clock.classList.toggle("urgent", left !== null && left <= 15);
 }
 
